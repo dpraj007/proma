@@ -400,7 +400,7 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 
 #### Phase 8 — Docs, real migrations and release
 - [x] `README.md` rewrite. A per-harness install matrix (7 install paths), the degradation ladder and the interop/async section.
-- [ ] Write `docs/MIGRATION.md` and `CHANGELOG.md`, and this repo's own `AGENTS.md` (dev instructions).
+- [x] Write `docs/MIGRATION.md` and `CHANGELOG.md`, and this repo's own `AGENTS.md` (dev instructions).
 - [ ] With the user: migrate both real v1 projects (`--dry-run`, review, then `--write`, then ask before committing).
 - [ ] ⚠ Outward-facing, confirm each step with the user:
   - `npm publish` (proma-cli).
