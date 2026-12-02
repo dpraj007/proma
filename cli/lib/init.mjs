@@ -164,9 +164,9 @@ export function initOptions(root, { positionals, values }, env) {
   };
 }
 
-/** Write a plan with one `writeAll` call, then apply modes and prune empty directories. */
-export function applyPlan(root, plan) {
-  const result = writeAll(root, plan.files);
+/** Write a plan with one `writeAll` call (`forceEol` allows rewriting mixed-EOL files), then apply modes and prune empty directories. */
+export function applyPlan(root, plan, { forceEol = false } = {}) {
+  const result = writeAll(root, plan.files, { forceEol });
   for (const rel of plan.executable ?? []) {
     try { chmodSync(resolveInside(root, rel), 0o755); } catch { /* no POSIX modes (Windows) */ }
   }
@@ -213,14 +213,14 @@ export function parseCli(command, usage, options, args, io) {
 }
 
 /** Run `build()` (returns a plan), apply and report it; map errors to exit codes. */
-export async function execute(io, command, build) {
+export async function execute(io, command, build, { forceEol = false } = {}) {
   try {
     const plan = build();
     if (plan.error) {
       io.stderr(`proma ${command}: ${plan.error}\n`);
       return plan.exitCode ?? 1;
     }
-    report(io, command, plan, applyPlan(io.cwd, plan));
+    report(io, command, plan, applyPlan(io.cwd, plan, { forceEol }));
     return 0;
   } catch (err) {
     if (!(err instanceof PromaError)) throw err;

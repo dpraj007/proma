@@ -9,10 +9,11 @@ import { parseArgs, projectRoot } from '../lib/args.mjs';
 import { PromaError } from '../lib/errors.mjs';
 import { assertWritable } from '../lib/guard.mjs';
 
-const USAGE = `Usage: proma render [--check] [--root <dir>]
+const USAGE = `Usage: proma render [--check] [--force-eol] [--root <dir>]
 
 Regenerate proma/TODO.md and proma/PROGRESS.md from the record files.
   --check       do not write; exit 1 if a view is missing or stale
+  --force-eol   allow rewriting a view whose line endings are mixed (refused by default)
   --root <dir>  project root (default: current directory)
 `;
 
@@ -36,7 +37,7 @@ function staleViews(model) {
 }
 
 async function run(args, io) {
-  const parsed = parseArgs(args, { flags: ['--check'], values: ['--root'] });
+  const parsed = parseArgs(args, { flags: ['--check', '--force-eol'], values: ['--root'] });
   if (!parsed.ok) {
     io.stderr(`proma render: ${parsed.error}\n${USAGE}`);
     return 2;
@@ -59,7 +60,7 @@ async function run(args, io) {
   }
   try {
     assertWritable(model);
-    writeAll(root, stale.map(({ path, content }) => ({ path, content })));
+    writeAll(root, stale.map(({ path, content }) => ({ path, content })), { forceEol: parsed.flags.has('--force-eol') });
   } catch (err) {
     if (!(err instanceof PromaError) || !REFUSALS.includes(err.code)) throw err;
     io.stderr(`proma render: ${err.message}\n`);

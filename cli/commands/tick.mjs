@@ -8,7 +8,7 @@ import { loadProject } from '../lib/project.mjs';
 import { AGENT_ID_RE } from '../lib/spec.mjs';
 import { findRoot, planTick } from '../lib/tick.mjs';
 
-const USAGE = 'proma tick [--force] [--dry-run] [--agent <harness/model>]';
+const USAGE = 'proma tick [--force] [--dry-run] [--force-eol] [--agent <harness/model>]';
 
 function defaultAgent(env) {
   if (env.PROMA_AGENT && AGENT_ID_RE.test(env.PROMA_AGENT)) return env.PROMA_AGENT;
@@ -21,11 +21,12 @@ function defaultAgent(env) {
 }
 
 function parseArgs(args, env) {
-  const opts = { force: false, dryRun: false, agent: defaultAgent(env), bad: null };
+  const opts = { force: false, dryRun: false, forceEol: false, agent: defaultAgent(env), bad: null };
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
     if (a === '--force') opts.force = true;
     else if (a === '--dry-run') opts.dryRun = true;
+    else if (a === '--force-eol') opts.forceEol = true;
     else if (a === '--agent') {
       opts.agent = args[i + 1];
       i += 1;
@@ -56,7 +57,7 @@ async function run(args, io) {
       io.stdout(`${plan.summary}\ndry run, would write:\n${plan.changes.map((c) => `  ${c.path}`).join('\n')}\n`);
       return 0;
     }
-    const result = writeAll(root, plan.changes);
+    const result = writeAll(root, plan.changes, { forceEol: opts.forceEol });
     io.stdout(`${plan.summary}\nwrote ${result.written.length} files (nothing committed; review with git diff)\n`);
     return 0;
   } catch (err) {

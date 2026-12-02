@@ -14,12 +14,13 @@ import { loadProject } from '../lib/project.mjs';
 import { AGENT_ID_RE, PATHS } from '../lib/spec.mjs';
 import { findRoot } from '../lib/tick.mjs';
 
-const USAGE = `Usage: proma finalize-ids [--dry-run] [--root <dir>] [--agent <harness/model>]
+const USAGE = `Usage: proma finalize-ids [--dry-run] [--force-eol] [--root <dir>] [--agent <harness/model>]
 
 Assign final IDs to provisional ones (TASK-<slug>-<n>, IN-<slug>-<n>, ADR-<slug>-<n>) after the merge:
 mint the next final numbers (oldest 'opened' first), rewrite every reference in proma/, rename ADR files,
 re-render the views and log one 'finalized' line per ID. Refuses to run while check reports other errors.
   --dry-run        print the mapping, write nothing
+  --force-eol      allow rewriting files whose line endings are mixed (refused by default)
   --root <dir>     project root (default: the nearest parent of the cwd that holds proma/)
   --agent <id>     agent id for the LOG lines (default: env PROMA_AGENT, else proma-cli/<version>)
 `;
@@ -70,13 +71,13 @@ function execute(root, parsed, io) {
     io.stdout(`dry run: would write ${plan.changes.length} file changes, nothing written\n`);
     return 0;
   }
-  const result = writeAll(root, plan.changes);
+  const result = writeAll(root, plan.changes, { forceEol: parsed.flags.has('--force-eol') });
   io.stdout(`finalized ${plan.mapping.length} IDs: wrote ${result.written.length}, removed ${result.removed.length} files (nothing committed; review with git diff)\n`);
   return 0;
 }
 
 async function run(args, io) {
-  const parsed = parseArgs(args, { flags: ['--dry-run'], values: ['--root', '--agent'] });
+  const parsed = parseArgs(args, { flags: ['--dry-run', '--force-eol'], values: ['--root', '--agent'] });
   const bad = !parsed.ok ? parsed.error
     : parsed.values['--agent'] !== undefined && !AGENT_ID_RE.test(parsed.values['--agent']) ? `bad agent id: ${parsed.values['--agent']}`
       : parsed.positionals.length > 0 ? `unexpected argument ${parsed.positionals[0]}` : null;

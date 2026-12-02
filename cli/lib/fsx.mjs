@@ -3,13 +3,14 @@
 // path, writes temp files next to the targets, backs the originals up into
 // proma/.backup/<stamp>/ (fsx-backup.mjs), then renames the temp files over them.
 import {
-  writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync,
+  writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync, readFileSync,
 } from 'node:fs';
 import { resolve, relative, dirname, basename, isAbsolute, join, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { PromaError } from './errors.mjs';
 import { BACKUP_ROOT, backupItems } from './fsx-backup.mjs';
 import { safeTarget } from './fsx-safe.mjs';
+import { decodeText } from './text.mjs';
 
 const toPosix = (p) => p.split(sep).join('/');
 
@@ -94,14 +95,16 @@ function stage(items) {
  * @param {string} rootDir
  * @param {{path: string, content: string|null, backup?: boolean}[]} files  content null deletes the file;
  *   `backup: true` copies the existing original into the backup directory first
- * @param {{backup?: boolean, now?: Date}} [options]  `backup` backs up every existing target
+ * @param {{backup?: boolean, now?: Date, forceEol?: boolean}} [options]  `backup` backs up every existing target;
+ *   `forceEol` allows rewriting a file whose line endings are mixed (otherwise E_MIXED_EOL, nothing written)
  * @returns {{written: string[], created: string[], backedUp: string[], removed: string[], backupDir: string|null}}
  *   root-relative POSIX paths; `backedUp` lists the copies inside `backupDir` (proma/.backup/<stamp>/)
  * @throws PromaError E_PATH (unsafe path, nothing written), E_ARGS, or E_WRITE with
  *   details { changed: string[], failed: string, backups: string[] }; temp files are always removed.
  */
-export function writeAll(rootDir, files, { backup = false, now = new Date() } = {}) {
+export function writeAll(rootDir, files, { backup = false, now = new Date(), forceEol = false } = {}) {
   const items = plan(rootDir, files);
+  if (!forceEol) refuseMixedEol(items);
   const created = items.filter((i) => i.content !== null && !existsSync(i.abs)).map((i) => i.rel).sort();
   const temps = stage(items);
   const saved = backupOriginals(rootDir, items, backup, now, temps);
@@ -129,6 +132,20 @@ export function writeAll(rootDir, files, { backup = false, now = new Date() } = 
     removed: removed.sort(),
     backupDir: saved.dir,
   };
+}
+
+/** Existing files that would be rewritten although their line endings are mixed (the minority style is lost). */
+function refuseMixedEol(items) {
+  const mixed = items.filter((it) => {
+    if (it.content === null) return false;
+    try {
+      return decodeText(readFileSync(it.abs)).mixed;
+    } catch {
+      return false;
+    }
+  }).map((it) => it.rel);
+  if (mixed.length === 0) return;
+  throw new PromaError('E_MIXED_EOL', `${mixed.join(', ')} ${mixed.length === 1 ? 'has' : 'have'} mixed line endings (CRLF and LF), and rewriting would normalize every line to the dominant style. Nothing was changed. Fix the line endings by hand, or re-run with --force-eol to allow the normalization.`, { paths: mixed });
 }
 
 function backupOriginals(rootDir, items, all, now, temps) {
