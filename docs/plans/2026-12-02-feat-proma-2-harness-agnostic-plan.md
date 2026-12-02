@@ -328,14 +328,16 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 - **Exit:** every PROTOCOL rule maps to at least one invalid fixture. Self-review against the brainstorm's Key Decisions.
 
 #### Phase 3 — CLI core, test-first
-- [ ] `cli/lib/frontmatter.mjs` and `records.mjs`: parse and serialize with round-trip stability.
-- [ ] `cli/lib/spec.mjs`: enums and regexes as the single source, shared with check and render.
-- [ ] `ids.mjs` (next-id, provisional detection) and `check.mjs` (all rules, `file:line` errors).
-- [ ] `render.mjs` (deterministic views), `tick.mjs`, `hook.mjs` (explicit format, never fails), `fsx.mjs` (atomic write set, `.bak`, line endings) and `git.mjs` (porcelain status, default-branch detection).
-- [ ] `init.mjs`, `inject.mjs` (block injection rules) and `gemini-settings.mjs` (D2 merge), plus `upgrade.mjs` and `uninstall.mjs`.
-- [ ] `cli/proma.mjs`: argument parsing, help, exit codes.
-- [ ] CI with GitHub Actions: `node --test --experimental-test-coverage` on a Windows, Ubuntu and macOS matrix with Node 18, 20 and 22, plus `proma check` against the fixtures.
+- [x] `cli/lib/frontmatter.mjs` and `records.mjs`: parse and serialize with round-trip stability.
+- [x] `cli/lib/spec.mjs`: enums and regexes as the single source, shared with check and render.
+- [x] `ids.mjs` (next-id, provisional detection) and `check.mjs` (all rules, `file:line` errors).
+- [x] `render.mjs` (deterministic views), `tick.mjs`, `hook.mjs` (explicit format, never fails), `fsx.mjs` (atomic write set, `.bak`, line endings) and `git.mjs` (porcelain status, default-branch detection).
+- [x] `init.mjs`, `inject.mjs` (block injection rules) and `gemini-settings.mjs` (D2 merge), plus `upgrade.mjs` and `uninstall.mjs`.
+- [x] `cli/proma.mjs`: argument parsing, help, exit codes.
+- [x] CI with GitHub Actions: `node --test --experimental-test-coverage` on a Windows, Ubuntu and macOS matrix with Node 18, 20 and 22, plus `proma check` against the fixtures.
 - **Exit:** ≥80% line coverage on `cli/lib`, every file ≤400 lines, zero entries in `dependencies`.
+- ✅ **Result (2026-12-02):** 460 tests, ~99.9% line coverage, zero dependencies. A fresh `init` and a `tick` both pass `check --strict`. Also added: the `render` command and the command dispatcher.
+- [ ] Follow-up: move the `.bak` copies that `init`/`upgrade` leave next to user files (e.g. `AGENTS.md.bak`) into `proma/.backup/<timestamp>/`, so they are not committed by accident.
 
 #### Phase 4 — `migrate` and `finalize-ids`
 - [ ] `migrate --dry-run` writes `proma/MIGRATION-REPORT.md`: every transform and every unparseable value.
