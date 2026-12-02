@@ -5,9 +5,17 @@ import { redactSecrets } from '../redact.mjs';
 /** Rule name used when a rule crashes; it is never part of PROTOCOL §22. */
 export const INTERNAL_RULE = 'internal-error';
 
+const MAX_MESSAGE_CHARS = 400;
+
+/** Redact first (a cut could leave a secret prefix), then cap: a rule may quote a whole attacker-chosen line. */
+function boundedMessage(message) {
+  const text = redactSecrets(message);
+  return text.length > MAX_MESSAGE_CHARS ? `${text.slice(0, MAX_MESSAGE_CHARS)}...` : text;
+}
+
 /**
  * Build one finding. `severity` defaults to the first severity of the rule.
- * The message is passed through `redactSecrets`, whatever the rule.
+ * The message is passed through `redactSecrets` and capped at 400 characters, whatever the rule.
  * @returns {{rule:string,severity:'error'|'warning',file:string,line:number,message:string}}
  */
 export function finding(rule, file, line, message, severity) {
@@ -17,7 +25,7 @@ export function finding(rule, file, line, message, severity) {
     severity: severity ?? info?.severities[0] ?? 'error',
     file,
     line: Number.isInteger(line) && line > 0 ? line : 0,
-    message: redactSecrets(message), // central: no rule can echo a secret it quoted
+    message: boundedMessage(message),
   });
 }
 

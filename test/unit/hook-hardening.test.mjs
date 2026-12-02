@@ -244,7 +244,7 @@ test('child process: closed stdin keeps the latency budget (no 1 s wait)', async
   await spawnHook(fixture('v2-valid'), ['session-start']);
   const runs = [];
   for (let i = 0; i < 3; i += 1) runs.push((await spawnHook(fixture('v2-valid'), ['session-start'])).ms);
-  assert.ok(Math.min(...runs) < 600, `runs: ${runs.join(', ')} ms`);
+  assert.ok(Math.min(...runs) < 950, `runs: ${runs.join(', ')} ms (a 1 s stdin wait would show as > 1000)`);
 });
 
 test('child process: a stdin pipe that never closes ends at the stdin timeout with exit 0', async () => {

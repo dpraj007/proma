@@ -46,7 +46,7 @@ The single code source for PROTOCOL.md. `test/unit/spec-drift.test.mjs` parses t
 | `TERMINAL_STATUSES`, `TRANSITIONS` | terminal statuses per type; `TRANSITIONS[type][from] = [to, ...]` (§6) |
 | `ID_PATTERNS` | `ID_PATTERNS[PREFIX] = { final: RegExp, provisional: RegExp\|null }` (§7) |
 | `ID_MIN_WIDTH`, `CUSTOM_PREFIX_RE`, `ID_SHAPE_RE`, `PROVISIONAL_SLUG_MAX` | padding widths `{EPIC:2,TASK:3,IN:3,ADR:3}`; `^[A-Z]{2,6}$`; `^([A-Z]{2,6})-\S+$`; `12` |
-| `HEADING_RE`, `FIELD_LINE_RE`, `FIELD_KEY_RE`, `PART_HEADING_RE` | §3 grammar. `HEADING_RE = /^### (\S+) — (\S.*)$/` (em dash U+2014). `FIELD_LINE_RE` captures `[key, value]` |
+| `HEADING_RE`, `FIELD_LINE_RE`, `FIELD_KEY_RE`, `PART_HEADING_RE` | §3 grammar. `HEADING_RE = /^### (\S+) — (\S.*)$/` (em dash U+2014). `FIELD_LINE_RE` captures `[key, value]`. `PART_HEADING_RE = /^#### (\S[^\n]*)$/` is linear on purpose: it captures the rest of the line, so callers `.trim()` the name (a lazy group before `\s*$` is quadratic) |
 | `DATE_RE`, `AGENT_ID_RE`, `AGENT_UNKNOWN` | shape only (use `isValidDate` for the calendar); §15 regex; `'unknown'` |
 | `ANSWER_PLACEHOLDER` | `'<!-- answer below this line -->'` |
 | `BLOCK` `{ start: '<!-- PROMA:START v2 -->', end: '<!-- PROMA:END -->' }`, `BLOCK_START_RE` | `BLOCK_START_RE` also matches the v1 sentinel; group 1 is the version (`'2'`) or undefined for v1 |
@@ -241,7 +241,7 @@ t = updateFrontmatter(t, { last_tick: '2026-12-02', tick_count: 15 });   // fron
 ## log.mjs
 
 - **`appendLogLines(text, entries) -> string`**: appends lines (ready strings or `{ date, agent, subject?, event, text }`), first adding a missing trailing newline; existing lines are untouched. Returns `text` for an empty list.
-- **`newestMentionDate(model.log, id) -> 'YYYY-MM-DD' | null`**: newest date of a parseable LOG line whose text names `id` as a whole token (`TASK-00` does not match `TASK-004`). For stale-task detection (§9 step 6).
+- **`newestMentionDate(model.log, id) -> 'YYYY-MM-DD' | null`**: newest date of a parseable LOG line whose text names `id` as a whole token (`TASK-00` does not match `TASK-004`). For stale-task detection (§9 step 6). IDs made of `[A-Za-z0-9-]` use a token index built once per `log` object (a `WeakMap`), so n lookups over m lines cost O(n + m); other IDs fall back to a regex scan.
 ```js
 const text2 = appendLogLines(file.text, [{ date: today(), agent, subject: 'TASK-004', event: 'started', text: 'retry backoff' }]);
 newestMentionDate(model.log, 'TASK-004');   // '2026-12-01'
@@ -251,12 +251,14 @@ newestMentionDate(model.log, 'TASK-004');   // '2026-12-01'
 
 **`loadProject(rootDir) -> model`** (rootDir contains `proma/`). Throws only `E_ROOT` if `rootDir` is not a directory. Missing and unreadable files are recorded, never thrown. Files under `proma/` that §2 and §18 do not name are ignored. The model is deeply frozen.
 
+**Read limits** (this CLI runs on repos that may be hostile): a file over `MAX_FILE_BYTES` (2 MB, checked with `statSync` before reading) or that is not a regular file is skipped and recorded in `unreadable`; `decisions/`, `archive/` and registered extension directories list at most `MAX_DIR_FILES` (500) `*.md` files (the overflow is one `unreadable` entry for the directory); at most `MAX_TOTAL_BYTES` (64 MB) are read in total. `check` reports each as a `missing-file` finding (`unreadableFiles`). `refusalFor(fullPath)` is the shared pre-read test (the reason, or `null`).
+
 ```
 model = {
   root,                       // absolute path
   files: Map<relPath, { text, eol, bom, mixed, bytes }>,   // every file that exists and is part of the model; `bytes` = size on disk
   missing: [{ path, role }],  // role 'core' (§2 file, missing-file) | 'view' (TODO/PROGRESS) | 'optional' (CLAUDE.md, .gitattributes)
-  unreadable: [{ path, message }],   // exists but cannot be read (e.g. a directory in its place); also in `missing`
+  unreadable: [{ path, message }],   // exists but cannot be read (a directory in its place, a FIFO or device, over 2 MB: `file too large (>2 MB)`, or a directory truncated at 500 files); read failures are also in `missing`
   promaDirExists,
   state: null | { file, frontmatter, body, bodyStartLine, sections, flags, handoff },   // parseState() result
   roadmap, backlog, inbox: doc | null,        // parseRecords docs; null if the file is absent
@@ -265,7 +267,7 @@ model = {
   log: { present, lines: [{ line, text, parsed }] },   // only lines starting `- `; parsed = parseLogLine() or null (log-malformed)
   extensions: {
     present, doc,             // EXTENSIONS.md doc
-    entries: [{ prefix, file, pattern, note, line, regex, patternError }],   // one per registry record; pattern defaults to `<PREFIX>-\d{3,}`; regex is anchored, null if invalid
+    entries: [{ prefix, file, pattern, note, line, regex, patternError }],   // one per registry record; pattern defaults to `<PREFIX>-\d{3,}`; `regex` is `{ test(id) }` (anchored; IDs over 64 chars never match), null when the pattern is outside the safe grammar of `ext-pattern.mjs`, with the reason in `patternError`
     files: [{ file, prefix, doc }],   // loaded registered files (a trailing-slash path lists its *.md files)
     skipped: [{ prefix, file, reason }]   // registry records with no file or a path outside proma/
   },
@@ -289,6 +291,21 @@ model.state.frontmatter.values.last_tick;                       // '2026-12-02'
 allRecords(model).filter((e) => e.type === 'task' && e.live);   // all live tasks
 [...idIndex(model)].filter(([, hits]) => hits.length > 1);      // duplicate ids
 ```
+
+## ext-pattern.mjs (EXTENSIONS `pattern:`, §18)
+
+Registry patterns are project text, so they are never given to `new RegExp`. **`compileExtensionPattern(source) -> { matcher: { test(id) } | null, error: string | null }`** accepts only: literal characters `[A-Za-z0-9_-]`, `\d`, escaped punctuation (`\.`), classes of literals and ranges (`[A-Za-z0-9-]`), each atom optionally followed by one quantifier (`+ * ?`, `{n}`, `{n,}`, `{n,m}` with n, m <= 64), at most 64 characters. No groups, alternation, wildcards, anchors or backreferences: those give `matcher: null` and surface as a `malformed-record` "invalid pattern" finding on the registry record (that prefix's IDs are then not pattern-checked). The matcher memoizes (item, position) states, so adjacent quantifiers cannot backtrack exponentially, and an ID longer than 64 characters never matches.
+
+## redact.mjs (secret shapes, §20)
+
+One linear set of secret patterns shared by the `secret-pattern` rule, every finding message and the parser error messages.
+- **`findSecrets(text) -> [{ name, rank, start, end }]`**, **`redactSecrets(text) -> string`** (every match of every pattern becomes `[redacted]`, not just the first), **`redactedSnippet(text, max = 200)`** (redact, then cap: a cut never leaves a secret prefix). `check/secrets.mjs` re-exports `redactSecrets`.
+- `check/finding.mjs` `finding()` runs every message through `redactSecrets` and caps it at 400 characters, so no rule can echo a secret it quoted. The parsers (`records-parse`, `state`, `frontmatter`) quote offending lines with `redactedSnippet`.
+- Rules for new patterns: no nested quantifiers, no lazy group before `\s*$`, and patterns that scan prose start only at the beginning of a character run (lookbehind), so a long line stays linear.
+
+## hook.mjs and commands/hook.mjs (SessionStart)
+
+`buildContext(root, today)` builds one context line of at most 400 characters. The output is prompt-injection safe: only validated values are echoed (`current_task` and Handoff `task` must be `none` or a final/provisional TASK id, else `unknown`; the task status must be a `taskStatus` member, else omitted; dates only when valid; counts). Titles and free text from records are never included. STATE.md over 256 KB gives a static generic message; BACKLOG/INBOX over 2 MB and non-regular files are skipped. `readStdin(stream, timeoutMs)` returns as soon as a complete JSON object has arrived, at end of stream, at 1 MB, or at the timeout (the command waits up to 1 s, so a payload sent 300 ms late is used; closed stdin returns immediately). `armDeadline(ms = 2000, exit)` (command) exits 0 after the deadline when running as a real process; a timer cannot preempt synchronous work, so parsing is linear and capped instead. The hook always exits 0.
 
 ## render.mjs (views, §13)
 
@@ -337,4 +354,4 @@ writeAll(root, [{ path: '../x', content: '' }]);   // throws E_PATH
 
 ## Module map and sizes
 
-`spec` (constants) <- `clock`, `text`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `project`, `log` <- `render`. `git`, `fsx`, `errors` stand alone. `cli/proma.mjs` is a `--help`/`--version` stub; commands are wired later on top of these modules. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").
+`spec` (constants) <- `clock`, `text`, `redact`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `ext-pattern`, `project`, `log` <- `render`, `hook`. `git`, `fsx`, `errors` stand alone. `cli/proma.mjs` is a `--help`/`--version` stub; commands are wired later on top of these modules. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").

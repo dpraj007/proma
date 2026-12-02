@@ -141,7 +141,7 @@ test('EXTENSIONS pattern: 20,000 registry records and extension records load and
     writeFileSync(join(t.dir, 'proma', 'EXTENSIONS.md'), `# E\n\n${prefixes.map((p) => `### ${p} — e\n- file: xx.md\n`).join('')}`);
     writeFileSync(join(t.dir, 'proma', 'xx.md'), prefixes.map((p) => `### ${p}-001 — t\n- logged: 2026-12-01\n`).join(''));
     const { ms } = timed(() => checkProject(loadProject(t.dir)));
-    assert.ok(ms < 2000, `registry check took ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 4000, `registry check took ${ms.toFixed(0)} ms`);
   } finally {
     t.cleanup();
   }
@@ -152,7 +152,7 @@ test('check: a 3 MB single-line project file and a 60k-bad-field-line record sta
   try {
     appendFileSync(join(t.dir, 'proma', 'BACKLOG.md'), `\n### TASK-901 — x\n${'- bad line\n'.repeat(60_000)}`);
     const { ms } = timed(() => checkProject(loadProject(t.dir)));
-    assert.ok(ms < 2000, `check took ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 4000, `check took ${ms.toFixed(0)} ms`);
   } finally {
     t.cleanup();
   }

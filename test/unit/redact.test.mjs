@@ -138,3 +138,12 @@ test('secret patterns stay linear on adversarial lines', () => {
     assert.ok(ms < BOUND_MS, `${name}: ${ms.toFixed(0)} ms`);
   }
 });
+
+test('finding() caps a quoted raw line at 400 characters after redacting it', () => {
+  const long = `${'y'.repeat(380)} ${GH} ${'z'.repeat(300)}`;
+  const f = finding('log-malformed', 'proma/LOG.md', 4, long);
+  assert.ok(f.message.length <= 403, `${f.message.length}`);
+  assert.ok(f.message.endsWith('...'));
+  assert.ok(!f.message.includes('ghp_'));
+  assert.equal(finding('bad-id', 'f', 1, 'short').message, 'short');
+});
