@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import { PATHS, GITATTRIBUTES_LINE } from './spec.mjs';
 import { serializeText } from './text.mjs';
 import {
-  IMPORT_LINE, findBlock, removeBlock, removeLine, blockHash, knownHashes, writeEntry, mergeChanges, NO_CHANGES,
+  IMPORT_LINE, findBlock, removeBlock, removeLine, blockHash, knownHashes, writeEntry, mergeChanges, NO_CHANGES, importLinkVerdict,
 } from './inject.mjs';
 import { SETTINGS_PATH, unmergeGemini } from './gemini-settings.mjs';
 import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord, wasAdded } from './install-record.mjs';
 import { GITIGNORE_PATH, GITIGNORE_LINE } from './fsx-backup.mjs';
+import { linkInfo } from './fsx-safe.mjs';
 import { readIf, HOOK_PATH, HOOK_CONTENT } from './init.mjs';
 
 const GEMINI_MD = 'GEMINI.md';
@@ -36,7 +37,7 @@ function agentsRemoval(root) {
 
 function importRemoval(root, path) {
   const file = readIf(root, path);
-  if (!file) return NO_CHANGES;
+  if (!file || importLinkVerdict(root, path)) return NO_CHANGES;
   const found = findBlock(file.text);
   const unblocked = found && !found.unterminated ? removeBlock(file.text) : file.text;
   const text = removeLine(unblocked, IMPORT_LINE);
@@ -82,18 +83,29 @@ function hookRemoval(root) {
   return hook && serializeText(hook) === HOOK_CONTENT ? { ...NO_CHANGES, files: [rm(HOOK_PATH)] } : NO_CHANGES;
 }
 
-/** Root-relative POSIX paths of every file under `rel`, plus its directories (deepest first). */
+/**
+ * Root-relative POSIX paths of every file under `rel`, its directories (deepest first) and the
+ * symlinks or junctions met on the way. A link is never followed or listed as a file to delete.
+ */
 function walk(root, rel) {
   const files = [];
   const dirs = [];
+  const links = [];
   const visit = (dir) => {
     for (const entry of readdirSync(join(root, ...dir.split('/')), { withFileTypes: true })) {
       const path = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) { visit(path); dirs.push(path); } else files.push(path);
+      if (entry.isSymbolicLink()) links.push(path);
+      else if (entry.isDirectory()) { visit(path); dirs.push(path); } else files.push(path);
     }
   };
-  try { visit(rel); } catch { return { files: [], dirs: [] }; }
-  return { files, dirs };
+  if (linkInfo(root, rel).link) return { files, dirs, links: [rel] };
+  try { visit(rel); } catch { return { files: [], dirs: [], links }; }
+  return { files, dirs, links };
+}
+
+function linkError(links) {
+  const list = links.map((l) => `  ${l}`).join('\n');
+  return `--purge will not follow symlinks or junctions, and proma/ contains ${links.length}:\n${list}\nRemove the link itself (not its target) and run again. Nothing was changed.`;
 }
 
 const dedupe = (files) => [...new Map(files.map((f) => [f.path, f])).values()];
@@ -110,7 +122,8 @@ function purgeError(files) {
 export function planUninstall(root, opts) {
   const prior = parseInstallRecord(readIf(root, INSTALL_RECORD_PATH)?.text);
   const gemini = geminiRemoval(root, prior.gemini ?? null);
-  const tree = opts.purge ? walk(root, 'proma') : { files: [], dirs: [] };
+  const tree = opts.purge ? walk(root, 'proma') : { files: [], dirs: [], links: [] };
+  if (tree.links.length > 0) return { error: linkError(tree.links) };
   if (opts.purge && tree.files.length > 0 && !opts.yes) return { error: purgeError(tree.files) };
   const merged = mergeChanges(
     agentsRemoval(root),

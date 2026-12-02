@@ -5,6 +5,7 @@
 import { copyFileSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PromaError } from './errors.mjs';
+import { refuseLinksInProma } from './fsx-safe.mjs';
 
 export const BACKUP_ROOT = 'proma/.backup';
 export const GITIGNORE_PATH = '.gitignore';
@@ -24,6 +25,7 @@ export function stamp(date) {
 
 /** Create a fresh, empty backup directory; returns its root-relative POSIX path. */
 export function createBackupDir(rootAbs, date) {
+  refuseLinksInProma(rootAbs, BACKUP_ROOT);
   const base = `${BACKUP_ROOT}/${stamp(date)}`;
   mkdirSync(join(rootAbs, ...BACKUP_ROOT.split('/')), { recursive: true });
   for (let n = 0; n < 1000; n += 1) {

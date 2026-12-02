@@ -10,13 +10,14 @@ import { readTextIfExists, normalizeEol, serializeText } from './text.mjs';
 import { writeAll, resolveInside } from './fsx.mjs';
 import { today } from './clock.mjs';
 import {
-  SPEC_DIR, agentsChanges, importChanges, mergeChanges, writeEntry, appendLine, NO_CHANGES,
+  SPEC_DIR, agentsChanges, importChanges, importLinkVerdict, mergeChanges, writeEntry, appendLine, NO_CHANGES,
 } from './inject.mjs';
 import { SETTINGS_PATH, mergeGemini, recordFromMerge } from './gemini-settings.mjs';
 import {
   INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord, mergeRecord,
 } from './install-record.mjs';
 import { GITIGNORE_PATH, GITIGNORE_LINE, ignoresBackups } from './fsx-backup.mjs';
+import { linkInfo } from './fsx-safe.mjs';
 
 export const HOOK_PATH = '.git/hooks/pre-commit';
 export const HOOK_CONTENT = '#!/bin/sh\n# Installed by `proma init --pre-commit`; `proma uninstall` removes it.\nnpx -y proma-cli check\n';
@@ -54,14 +55,21 @@ function gitattributesChanges(root) {
   return { ...NO_CHANGES, files: [{ path: PATHS.gitattributes, content: serializeText({ ...(file ?? { eol: '\n', bom: false }), text }) }] };
 }
 
+/** Import-file change set; a symlink to AGENTS.md (or out of the repo) is left alone with a note. */
+function importFileChanges(root, path, wanted) {
+  const verdict = importLinkVerdict(root, path);
+  if (verdict) return { ...NO_CHANGES, notes: verdict.note ? [verdict.note] : [], warnings: verdict.warning ? [verdict.warning] : [] };
+  return importChanges(path, readIf(root, path), wanted);
+}
+
 function claudeChanges(root, opts) {
   const wanted = opts.claude || isDir(root, '.claude') || Boolean(opts.env.CLAUDECODE);
-  return importChanges(PATHS.claude, readIf(root, PATHS.claude), wanted);
+  return importFileChanges(root, PATHS.claude, wanted);
 }
 
 function geminiMdChanges(root, opts) {
   if (!opts.geminiMd) return NO_CHANGES;
-  const changes = importChanges(GEMINI_MD, readIf(root, GEMINI_MD), true);
+  const changes = importFileChanges(root, GEMINI_MD, true);
   const warning = 'GEMINI.md imports AGENTS.md; Google Antigravity reads both GEMINI.md and AGENTS.md, so the ProMa block may load twice there.';
   return { ...changes, warnings: [...changes.warnings, warning] };
 }
@@ -159,7 +167,9 @@ export function applyPlan(root, plan) {
     try { chmodSync(resolveInside(root, rel), 0o755); } catch { /* no POSIX modes (Windows) */ }
   }
   for (const rel of plan.removeDirs ?? []) {
-    try { rmdirSync(resolveInside(root, rel)); } catch { /* not empty or already gone */ }
+    try {
+      if (!linkInfo(root, rel).link) rmdirSync(resolveInside(root, rel));
+    } catch { /* not empty or already gone */ }
   }
   return result;
 }

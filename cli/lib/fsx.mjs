@@ -9,14 +9,15 @@ import { resolve, relative, dirname, basename, isAbsolute, join, sep } from 'nod
 import { randomBytes } from 'node:crypto';
 import { PromaError } from './errors.mjs';
 import { BACKUP_ROOT, backupItems } from './fsx-backup.mjs';
+import { safeTarget } from './fsx-safe.mjs';
 
 const toPosix = (p) => p.split(sep).join('/');
 
 /**
  * Resolve `path` (relative to `rootDir`, or absolute) and verify it stays
  * inside `rootDir`. Returns the absolute path; throws PromaError E_PATH for
- * traversal, empty paths, NUL bytes, or the root itself.
- * (Symlinks are not resolved.)
+ * traversal, empty paths, NUL bytes, or the root itself. The check is lexical;
+ * writeAll adds the symlink checks of fsx-safe.mjs on top.
  */
 export function resolveInside(rootDir, path) {
   const root = resolve(rootDir);
@@ -38,10 +39,12 @@ function plan(rootDir, files) {
     if (!f || (typeof f.content !== 'string' && f.content !== null)) {
       throw new PromaError('E_ARGS', `content of ${f && f.path} must be a string or null`, { path: f && f.path });
     }
-    const abs = resolveInside(rootDir, f.path);
+    const lexical = resolveInside(rootDir, f.path);
+    const rel = toPosix(relative(resolve(rootDir), lexical));
+    const abs = safeTarget(rootDir, rel, lexical, f.content === null);
     if (seen.has(abs)) throw new PromaError('E_PATH', `duplicate target: ${f.path}`, { path: f.path });
     seen.add(abs);
-    return { abs, rel: toPosix(relative(resolve(rootDir), abs)), content: f.content, backup: f.backup === true };
+    return { abs, rel, content: f.content, backup: f.backup === true };
   }).map((it) => ({ ...it, rank: commitRank(it) }))
     .sort((a, b) => a.rank - b.rank || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
 }

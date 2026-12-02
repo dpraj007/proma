@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BLOCK, BUDGETS, PATHS } from './spec.mjs';
 import { serializeText, normalizeEol } from './text.mjs';
+import { linkInfo, sameFile } from './fsx-safe.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The shipped `spec/` directory (resolved from this file, not the cwd). */
@@ -195,6 +196,23 @@ export function agentsChanges(file, options) {
   }
   if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings };
   return written(PATHS.agents, file, plan);
+}
+
+/**
+ * Decide what to do with an import file that is a symlink (pure: `info` is fsx-safe linkInfo,
+ * `toAgents` says whether it resolves to AGENTS.md). Returns null (a regular file, or a link
+ * that is written through) or { note } / { warning } for a file that must be left alone.
+ */
+export function linkVerdict(path, info, toAgents) {
+  if (!info.link) return null;
+  if (toAgents) return { note: `${path} is a symlink to ${PATHS.agents}, so it already loads the ProMa block; left as it is.` };
+  if (!info.inside) return { warning: `${path} is a symlink that leaves the project; left untouched. Add ${IMPORT_LINE} to its target by hand.` };
+  return null;
+}
+
+/** linkVerdict for `path` under `root` (touches the disk). */
+export function importLinkVerdict(root, path) {
+  return linkVerdict(path, linkInfo(root, path), sameFile(root, path, PATHS.agents));
 }
 
 /** Change set for an `@AGENTS.md` import file (CLAUDE.md or GEMINI.md). */
