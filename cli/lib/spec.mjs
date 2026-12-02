@@ -179,7 +179,7 @@ export function compareIds(a, b) {
 export const HEADING_RE = /^### (\S+) — (\S.*)$/;
 export const FIELD_LINE_RE = /^- ([a-z][a-z0-9_]*):[ \t]+(\S(?:.*\S)?)[ \t]*$/;
 export const FIELD_KEY_RE = /^[a-z][a-z0-9_]*$/;
-export const PART_HEADING_RE = /^#### (\S.*?)\s*$/;
+export const PART_HEADING_RE = /^#### (\S[^\n]*)$/; // linear; the captured name still needs `.trim()`
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const AGENT_ID_RE = /^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._:+-]*$/;
 export const AGENT_UNKNOWN = 'unknown';

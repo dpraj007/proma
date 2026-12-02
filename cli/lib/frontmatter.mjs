@@ -3,6 +3,7 @@
 // Editing is line-based so untouched lines keep their exact bytes.
 import { FIELD_KEY_RE } from './spec.mjs';
 import { PromaError } from './errors.mjs';
+import { redactedSnippet } from './redact.mjs';
 
 const KV_RE = /^([a-z][a-z0-9_]*): (.*\S)[ \t]*$/;
 const FENCE_RE = /^---[ \t]*$/;
@@ -18,7 +19,7 @@ function scanEntries(lines, from, to) {
     if (raw.trim() === '') continue;
     const m = KV_RE.exec(raw);
     if (!m) {
-      errors.push(err('malformed-frontmatter', i + 1, `not a scalar "key: value" line: ${raw}`));
+      errors.push(err('malformed-frontmatter', i + 1, `not a scalar "key: value" line: ${redactedSnippet(raw)}`));
       continue;
     }
     entries.push({ key: m[1], value: m[2], line: i + 1 });

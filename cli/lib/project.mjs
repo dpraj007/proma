@@ -8,11 +8,19 @@ import { readText, serializeText } from './text.mjs';
 import { parseRecords } from './records.mjs';
 import { parseState } from './state.mjs';
 import { PromaError } from './errors.mjs';
+import { compileExtensionPattern } from './ext-pattern.mjs';
 
 const CORE_FILES = [PATHS.agents, PATHS.protocol, PATHS.state, PATHS.roadmap, PATHS.backlog, PATHS.inbox, PATHS.log, PATHS.extensions];
 const VIEW_FILES = [PATHS.todo, PATHS.progress];
 const OPTIONAL_FILES = [PATHS.claude, PATHS.gitattributes];
 const TYPE_BY_ROLE = { roadmap: 'epic', backlog: 'task', inbox: 'in' };
+
+/** Hard limits: this CLI reads attacker-controlled repos (hooks, pre-commit). */
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+export const MAX_DIR_FILES = 500;
+export const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+export const TOO_LARGE = 'file too large (>2 MB)';
+const TOTAL_LARGE = 'project too large (>64 MB read in total)';
 
 const posix = (p) => p.split(sep).join('/');
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -21,11 +29,37 @@ function freezeFile(file) {
   return Object.freeze({ ...file, bytes: Buffer.byteLength(serializeText(file), 'utf8') });
 }
 
-/** Read `rel` into the cache; null if absent or unreadable (recorded). */
+/**
+ * Why the file at `full` must not be read, or null if it may be: too big, or not a
+ * regular file (a FIFO or device would block or never end). Missing paths and
+ * directories are left to `readText`, which reports them.
+ */
+export function refusalFor(full) {
+  let st;
+  try {
+    st = statSync(full);
+  } catch {
+    return null;
+  }
+  if (st.isDirectory()) return null;
+  if (!st.isFile()) return 'not a regular file';
+  return st.size > MAX_FILE_BYTES ? TOO_LARGE : null;
+}
+
+const bytesRead = (files) => [...files.values()].reduce((sum, f) => sum + f.bytes, 0);
+
+/** Read `rel` into the cache; null if absent or unreadable (recorded once). */
 function load(root, rel, files, unreadable) {
   if (files.has(rel)) return files.get(rel);
+  if (unreadable.some((u) => u.path === rel)) return null;
+  const full = join(root, ...rel.split('/'));
+  const refusal = refusalFor(full) ?? (bytesRead(files) > MAX_TOTAL_BYTES ? TOTAL_LARGE : null);
+  if (refusal) {
+    unreadable.push({ path: rel, message: refusal });
+    return null;
+  }
   try {
-    const file = freezeFile(readText(join(root, ...rel.split('/'))));
+    const file = freezeFile(readText(full));
     files.set(rel, file);
     return file;
   } catch (err) {
@@ -36,15 +70,21 @@ function load(root, rel, files, unreadable) {
   }
 }
 
-function listMarkdown(root, relDir) {
+/** The first MAX_DIR_FILES `*.md` files of `relDir` by name; a longer listing is recorded in `unreadable`. */
+function listMarkdown(root, relDir, unreadable) {
+  let names;
   try {
-    return readdirSync(join(root, ...relDir.split('/')), { withFileTypes: true })
+    names = readdirSync(join(root, ...relDir.split('/')), { withFileTypes: true })
       .filter((e) => e.isFile() && e.name.endsWith('.md'))
       .map((e) => `${relDir}/${e.name}`)
       .sort(byName);
   } catch {
     return [];
   }
+  if (names.length > MAX_DIR_FILES) {
+    unreadable.push({ path: relDir, message: `directory has more than ${MAX_DIR_FILES} files; only the first ${MAX_DIR_FILES} were read` });
+  }
+  return names.slice(0, MAX_DIR_FILES);
 }
 
 function docOf(root, rel, files, unreadable) {
@@ -53,7 +93,7 @@ function docOf(root, rel, files, unreadable) {
 }
 
 function docList(root, relDir, files, unreadable) {
-  return listMarkdown(root, relDir)
+  return listMarkdown(root, relDir, unreadable)
     .map((rel) => ({ file: rel, doc: docOf(root, rel, files, unreadable) }))
     .filter((e) => e.doc !== null);
 }
@@ -84,19 +124,17 @@ function parseBlock(file) {
   };
 }
 
+/** The pattern is project text: only the safe grammar of ext-pattern.mjs is ever compiled. */
 function compilePattern(prefix, source) {
-  try {
-    return { regex: new RegExp(`^(?:${source})$`), patternError: null };
-  } catch (err) {
-    return { regex: null, patternError: `${prefix}: ${err.message}` };
-  }
+  const { matcher, error } = compileExtensionPattern(source);
+  return { regex: matcher, patternError: error === null ? null : `${prefix}: ${error}` };
 }
 
-function registeredPaths(root, entry) {
+function registeredPaths(root, entry, unreadable) {
   const target = resolve(root, PATHS.dir, entry.file);
   const rel = posix(relative(resolve(root, PATHS.dir), target));
   if (rel === '' || rel.startsWith('..') || /^[a-zA-Z]:/.test(rel)) return null;
-  if (entry.file.endsWith('/')) return listMarkdown(root, `${PATHS.dir}/${rel}`);
+  if (entry.file.endsWith('/')) return listMarkdown(root, `${PATHS.dir}/${rel}`, unreadable);
   return [`${PATHS.dir}/${rel}`];
 }
 
@@ -113,7 +151,7 @@ function loadExtensions(root, files, unreadable) {
       line: rec.line, ...compilePattern(rec.id, source),
     };
     entries.push(entry);
-    const paths = entry.file ? registeredPaths(root, entry) : null;
+    const paths = entry.file ? registeredPaths(root, entry, unreadable) : null;
     if (paths === null) {
       skipped.push({ prefix: rec.id, file: entry.file, reason: entry.file ? 'path outside proma/' : 'no file field' });
       continue;
