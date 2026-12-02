@@ -2,8 +2,8 @@
 import { liveMask } from '../records.mjs';
 import { parseAdrFilename, adrFilename } from '../spec.mjs';
 import { makeDraft, withField, withNote, withFree, withPart, field } from './draft.mjs';
-import { pick, leftovers, dateOf, idList, joinIds } from './fields.mjs';
-import { takeFields, parseTables } from './v1.mjs';
+import { pick, leftovers, dateOf, idList, joinIds, pickedSubs } from './fields.mjs';
+import { takeFields, parseTables, tableLineNumbers } from './v1.mjs';
 import { statusOf, isBare } from './vocab.mjs';
 import { oneLine, idsIn, rep, mergeReports, emptyReport, trimBlank, unique, squash } from './util.mjs';
 
@@ -76,7 +76,8 @@ export function mapAdr(name, text, ctx) {
   const affNote = got.affects && aff.residue !== '' ? `v1 affects: ${oneLine(got.affects.value)}` : null;
   const openedNote = got.opened && !opened.date ? `v1 date: ${oneLine(got.opened.value)}` : opened.note;
   d = [st.note, openedNote, affNote, ...left.notes].filter(Boolean).reduce(withNote, d);
-  d = withFree(d, [...trimBlank(free), ...(left.free.length ? ['', ...left.free] : [])]);
+  const extra = [...pickedSubs(got), ...left.free];
+  d = withFree(d, [...trimBlank(free), ...(extra.length ? ['', ...extra] : [])]);
   d = sections.reduce((acc, s) => withPart(acc, s.name, demote(trimBlank(s.lines))), d);
   d = REQUIRED.reduce((acc, p) => (acc.parts.some((x) => x.name === p) ? acc : withPart(acc, p, ['<!-- not recorded in v1 -->'])), d);
   const path = named?.id === id ? `proma/decisions/${name}` : `proma/decisions/${adrFilename(id, title)}`;
@@ -117,7 +118,7 @@ function applyRow(d, header, row) {
 export function applyIndex(text, drafts, lastTick) {
   const lines = text.split('\n');
   const tables = parseTables(lines);
-  const rowLines = new Set(tables.flatMap((t) => [t.line, t.line + 1, ...t.rows.map((r) => r.line)]));
+  const rowLines = tableLineNumbers(lines);
   let out = drafts;
   const log = [];
   for (const t of tables) {

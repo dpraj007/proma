@@ -58,6 +58,17 @@ function noteReport(m) {
 
 const deleteOf = (path) => ({ path, content: null });
 
+/** Report entries for the v1 views (replaced by a fresh render) and for files with mixed line endings. */
+function fileReport(src) {
+  const views = [['TODO.md', src.todo], ['PROGRESS.md', src.progress]].filter(([, f]) => f);
+  const mixed = Object.entries(src).flatMap(([key, f]) => (f?.mixed ? [key] : []));
+  return mergeReports(
+    ...views.map(([name]) => rep('dropped', name, 'derived view re-rendered from the records (PROTOCOL §13); the v1 file is kept in the backup')),
+    ...(views.length ? [rep('warnings', 'TODO.md, PROGRESS.md', 'hand-written text in the v1 views survives only in the backup directory')] : []),
+    ...mixed.map((key) => rep('warnings', key, 'mixed line endings were normalised to the dominant style')),
+  );
+}
+
 /** Files for ADRs, relocations, the archive and the deleted v1 index files. */
 function recordSideFiles(m, src, routed) {
   const adrFiles = m.adrs.flatMap((d) => {
@@ -129,7 +140,7 @@ export function planMigration(root, opts = {}) {
     ...recordSideFiles(done, src, routed), ...instr.files,
   ];
   const { changes, check } = finish(root, dedupeChanges(base));
-  const report = mergeReports(done.report, ss.report, st.report, noteReport(done), instr.report,
+  const report = mergeReports(done.report, ss.report, st.report, noteReport(done), instr.report, fileReport(src),
     ...instr.warnings.map((w) => rep('warnings', 'instructions', w)));
   const text = renderReport({ today, agent, mode: opts.mode ?? 'write', report, check, counts: stats });
   const all = dedupeChanges([...changes, { path: REPORT_PATH, content: text }]);

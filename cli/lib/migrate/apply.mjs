@@ -79,7 +79,13 @@ function refreshViews(root) {
 export function applyMigration(root, plan, today) {
   if (!statSync(join(root, 'proma')).isDirectory()) throw new PromaError('E_MIGRATE', 'proma/ is not a directory');
   const backup = backupTree(root, chooseBackupDir(root, today));
-  const result = writeAll(root, plan.changes);
+  let result;
+  try {
+    result = writeAll(root, plan.changes);
+  } catch (err) {
+    if (!(err instanceof PromaError) || err.code !== 'E_WRITE') throw err;
+    throw new PromaError('E_WRITE', `${err.message}. proma/ was backed up to ${backup.dir}; copy the files back from there to restore it`, { ...err.details, backup: backup.dir });
+  }
   const check = checkProject(refreshViews(root));
   return { backup, written: result.written, removed: result.removed, check };
 }

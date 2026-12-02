@@ -3,7 +3,7 @@
 import { monthOf } from '../clock.mjs';
 import { compareIds } from '../spec.mjs';
 import { makeDraft, withField, withNote, withPart, answerLines, field, renderDraft } from './draft.mjs';
-import { parseTables, parseV1, recordsOf } from './v1.mjs';
+import { parseTables, parseV1, recordsOf, tableLineNumbers } from './v1.mjs';
 import { mapTask } from './tasks.mjs';
 import { mapInbox } from './inbox.mjs';
 import { gateOf } from './vocab.mjs';
@@ -82,8 +82,10 @@ const tablesOf = (parsed) => textBlocks(parsed).flatMap((b) => parseTables(b));
 
 /** Prose lines outside tables, headings, rules and filler. */
 function looseLines(parsed) {
-  return textBlocks(parsed).flat().filter((l) => l.trim() !== '' && !l.trim().startsWith('|') && !/^#{1,6}\s/.test(l)
-    && !isHr(l) && !isFiller(l));
+  return textBlocks(parsed).flatMap((block) => {
+    const covered = tableLineNumbers(block);
+    return block.filter((l, i) => !covered.has(i + 1) && l.trim() !== '' && !/^#{1,6}\s/.test(l) && !isHr(l) && !isFiller(l));
+  });
 }
 
 /**

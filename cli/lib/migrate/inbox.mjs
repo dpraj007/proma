@@ -1,7 +1,7 @@
 // v1 inbox item -> v2 IN draft (PROTOCOL Appendix B, "Inbox item").
 import { makeDraft, withField, withNote, withFree, withPart, answerLines } from './draft.mjs';
-import { pick, leftovers, dateOf, idList, joinIds } from './fields.mjs';
-import { statusOf, gateOf, flagOf, emptyValue, isBare } from './vocab.mjs';
+import { pick, leftovers, dateOf, idList, joinIds, pickedSubs } from './fields.mjs';
+import { statusOf, gateOf, flagOf, emptyValue, pureEmpty, isBare } from './vocab.mjs';
 import { oneLine, rep, mergeReports, emptyReport, trimBlank, unique } from './util.mjs';
 
 const SPEC = {
@@ -71,7 +71,9 @@ function statusPart(f, hasAnswer) {
 }
 
 function gatePart(f) {
-  if (!f || emptyValue(f.value).empty) return { gate: 'decision', note: 'gate not set in v1', text: '' };
+  if (!f || emptyValue(f.value).empty) {
+    return { gate: 'decision', note: f && !pureEmpty(f.value) ? `v1 gate: ${oneLine(f.value)}` : 'gate not set in v1', text: '' };
+  }
   const text = oneLine(f.value);
   const g = gateOf(text);
   return { gate: g.gate, note: g.exact ? null : `v1 gate: ${text}`, text };
@@ -85,10 +87,10 @@ function affectsPart(rest, blockingField) {
   for (const f of own) {
     const { ids: found, residue } = idList(f.value, ['EPIC', 'TASK', 'IN', 'ADR']);
     ids = [...ids, ...found];
-    if (residue !== '' && !emptyValue(f.value).empty) notes.push(`v1 ${f.rawKey.toLowerCase()}: ${oneLine(f.value)}`);
+    if (residue !== '' && !pureEmpty(f.value)) notes.push(`v1 ${f.rawKey.toLowerCase()}: ${oneLine(f.value)}`);
   }
   const block = blockingField ? idList(blockingField.value, ['TASK', 'EPIC']) : { ids: [], residue: '' };
-  if (blockingField && block.residue !== '' && !emptyValue(blockingField.value).empty) notes.push(`v1 blocking: ${oneLine(blockingField.value)}`);
+  if (blockingField && block.residue !== '' && !pureEmpty(blockingField.value)) notes.push(`v1 blocking: ${oneLine(blockingField.value)}`);
   return { ids: unique([...ids, ...block.ids]), tasks: block.ids.filter((i) => i.startsWith('TASK-')), notes, others };
 }
 
@@ -126,13 +128,14 @@ export function mapInbox(rec, ctx) {
   if (['answered', 'resolved'].includes(st.status)) d = withField(d, 'answered', answered.date ?? closed.date ?? openedDate);
   if (st.status === 'resolved') d = withField(d, 'closed', closed.date ?? answered.date ?? openedDate);
   const flag = flagOf(got.flag?.value);
-  const flagNote = got.flag && !emptyValue(got.flag.value).empty && !flag ? `v1 flag: ${oneLine(got.flag.value)}` : null;
+  const flagNote = got.flag && !pureEmpty(got.flag.value) && !flag ? `v1 flag: ${oneLine(got.flag.value)}` : null;
   if (flag && st.status === 'open') d = withField(d, 'flag', flag);
   const openedNote = opened.date ? opened.note : got.opened ? `v1 opened: ${oneLine(got.opened.value)}` : null;
   const notes = [...st.notes, gt.note, openedNote, answered.note, closed.note, flagNote, ...aff.notes, ...left.notes].filter(Boolean);
   d = notes.reduce(withNote, d);
   d = bodyParts(d, body, hasAnswer, answer);
-  d = withFree(d, body.named.question ? body.free : []);
+  const extra = [...pickedSubs(got), ...left.free];
+  d = withFree(d, [...(body.named.question ? body.free : []), ...(extra.length ? ['', ...extra] : [])]);
   const meta = {
     blockingTasks: aff.tasks, gateText: gt.text, statusText: oneLine(got.status?.value ?? ''), hasAnswer,
     signoffShaped: /sign-?off/i.test(rec.title) || /on approval/i.test(rec.body.join('\n')),

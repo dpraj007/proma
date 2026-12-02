@@ -4,7 +4,7 @@ import { liveMask } from '../records.mjs';
 import { isValidDate } from '../clock.mjs';
 import { parseField } from './v1.mjs';
 import { datesIn, firstDate, idsIn, oneLine, rep, mergeReports, emptyReport, isHr, trimBlank, verbatim } from './util.mjs';
-import { flagOf, emptyValue } from './vocab.mjs';
+import { flagOf, emptyValue, pureEmpty } from './vocab.mjs';
 
 const DROPPED_KEYS = ['state', 'last_completed', 'session_start'];
 const HISTORY_RE = /^(progress log|boot log|daily summary|weekly summary|self-heal log)/i;
@@ -36,10 +36,13 @@ function projectName(lead, fallback) {
 function leadFields(lead) {
   const fields = [];
   const rest = [];
+  let titleSeen = false;
   for (const l of lead) {
     const f = parseField(l);
+    const title = !titleSeen && /^# \S/.test(l);
+    titleSeen = titleSeen || title;
     if (f) fields.push({ ...f, raw: l });
-    else if (l.trim() !== '' && !/^# \S/.test(l) && !isHr(l)) rest.push(l);
+    else if (l.trim() !== '' && !title && !isHr(l)) rest.push(l);
   }
   return { fields, rest };
 }
@@ -88,7 +91,7 @@ function fieldOutputs(fields, meta) {
     } else if (KEPT.includes(key)) {
       list.slice(0, -1).forEach((f) => log.push({ date, text: `STATE duplicate key ${key} (earlier value): ${f.value}` }));
       const f = list.at(-1);
-      const changed = meta[key] !== undefined && !emptyValue(f.value).empty && oneLine(f.value) !== meta[key];
+      const changed = meta[key] !== undefined && !pureEmpty(f.value) && oneLine(f.value) !== meta[key];
       if (changed) log.push({ date, text: `STATE ${key}: ${f.value}` });
     } else {
       list.forEach((f) => unmigrated.push(f.raw));

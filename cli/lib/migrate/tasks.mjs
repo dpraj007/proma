@@ -1,7 +1,7 @@
 // v1 task record -> v2 TASK draft (PROTOCOL Appendix B, "Task").
 import { makeDraft, withField, withNote, withFree } from './draft.mjs';
-import { pick, leftovers, dateOf, idList, joinIds } from './fields.mjs';
-import { priorityOf, statusOf, isBare, emptyValue, tokens } from './vocab.mjs';
+import { pick, leftovers, dateOf, idList, joinIds, joined, pickedSubs } from './fields.mjs';
+import { priorityOf, statusOf, isBare, emptyValue, pureEmpty, tokens } from './vocab.mjs';
 import { oneLine, rep, mergeReports, emptyReport } from './util.mjs';
 
 const SPEC = {
@@ -28,7 +28,7 @@ function statusPart(f, section) {
 }
 
 function priorityPart(f) {
-  if (!f || emptyValue(f.value).empty) return { priority: 'normal', note: 'priority not set in v1' };
+  if (!f || pureEmpty(f.value)) return { priority: 'normal', note: 'priority not set in v1' };
   const text = oneLine(f.value);
   const p = priorityOf(text);
   if (p === null) return { priority: 'normal', note: `v1 priority: ${text}` };
@@ -51,7 +51,7 @@ function epicPart(f) {
   return { epic: ids[0] ?? null, note: bare ? null : `v1 epic: ${oneLine(f.value)}` };
 }
 
-const textField = (d, key, f) => (f && !emptyValue(f.value).empty ? withField(d, key, f.value) : d);
+const textField = (d, key, f) => (f && !pureEmpty(f.value) ? withField(d, key, joined(f)) : d);
 
 /**
  * Map one v1 task record. Returns { draft, report }. `draft.meta` carries what
@@ -73,7 +73,8 @@ export function mapTask(rec, { section } = {}) {
   d = withField(d, 'blocked_by', joinIds(bl.ids));
   d = textField(textField(d, 'summary', got.summary), 'outcome', got.outcome);
   d = [st.note, pr.note, bl.note, ep.note, opened.note, closed.note, left.notes].flat().filter(Boolean).reduce(withNote, d);
-  d = withFree(d, [...rec.body, ...(left.free.length ? ['', ...left.free] : [])]);
+  const extra = [...pickedSubs(got, ['summary', 'outcome']), ...left.free];
+  d = withFree(d, [...rec.body, ...(extra.length ? ['', ...extra] : [])]);
   const meta = {
     v1: true, blocked: bl.ids, epic: ep.epic, epicNote: got.epic ? oneLine(got.epic.value) : null, opened: opened.date,
     closed: closed.date, started: started.date, startedText: got.started ? oneLine(got.started.value) : null,

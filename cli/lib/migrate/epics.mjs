@@ -1,7 +1,7 @@
 // v1 epic record -> v2 EPIC draft (PROTOCOL Appendix B, "Epic").
 import { makeDraft, withField, withNote, withFree, withPart } from './draft.mjs';
-import { pick, leftovers, dateOf } from './fields.mjs';
-import { statusOf, emptyValue } from './vocab.mjs';
+import { pick, leftovers, dateOf, pickedSubs } from './fields.mjs';
+import { statusOf, emptyValue, pureEmpty } from './vocab.mjs';
 import { oneLine, idsIn, rep, mergeReports, emptyReport } from './util.mjs';
 
 const SPEC = {
@@ -37,13 +37,14 @@ function statusPart(f, section) {
 
 function exitLines(f) {
   if (!f) return ['<!-- no exit criteria recorded in v1 -->'];
-  const own = emptyValue(f.value).empty ? [] : [/^[-*] \[[ xX]\]/.test(f.value) ? f.value : `- [ ] ${f.value}`];
+  const text = /^[-*] \[[ xX]\]/.test(f.value) ? f.value : `- [ ] ${f.value}`;
+  const own = pureEmpty(f.value) ? [] : [emptyValue(f.value).empty ? `<!-- v1 exit_criteria: ${oneLine(f.value)} -->` : text];
   const subs = f.subs.length ? dedent(f.subs) : [];
   const all = [...own, ...subs];
   return all.length ? all : ['<!-- no exit criteria recorded in v1 -->'];
 }
 
-const noteOf = (name, f) => (f && !emptyValue(f.value).empty ? `v1 ${name}: ${oneLine(f.value)}` : null);
+const noteOf = (name, f) => (f && !pureEmpty(f.value) ? `v1 ${name}: ${oneLine(f.value)}` : null);
 
 /**
  * Map one v1 epic record. `ctx`: { firstMention(id), lastMention(id), lastTick }.
@@ -63,7 +64,8 @@ export function mapEpic(rec, ctx) {
   const notes = [...st.notes, opened.note, closed.note, droppedClosed, noteOf('blocked_by', got.blockedBy), noteOf('blocks', got.blocks),
     got.opened && !opened.date ? `v1 opened: ${oneLine(got.opened.value)}` : null, ...left.notes].filter(Boolean);
   d = notes.reduce(withNote, d);
-  d = withFree(d, [...rec.body, ...(left.free.length ? ['', ...left.free] : [])]);
+  const extra = [...pickedSubs(got, ['exit']), ...left.free];
+  d = withFree(d, [...rec.body, ...(extra.length ? ['', ...extra] : [])]);
   d = withPart(d, 'Exit criteria', exitLines(got.exit));
   const signoff = got.signoff ? idsIn(got.signoff.value).find((i) => i.startsWith('IN-')) : null;
   const where = `${d.src.file}:${rec.line} ${rec.id}`;

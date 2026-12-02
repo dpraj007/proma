@@ -88,6 +88,12 @@ export function flagOf(text) {
   return null;
 }
 
+/** True only for a bare placeholder: `(none)`, `none`, empty. A placeholder with prose still counts as text. */
+export function pureEmpty(value) {
+  const e = emptyValue(value);
+  return e.empty && e.prose === '';
+}
+
 /** True for values that mean "nothing here": empty, `(none)`, `none`, `(empty - prose)`, `-`. */
 export function emptyValue(value) {
   const v = oneLine(value);

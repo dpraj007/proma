@@ -97,7 +97,7 @@ export function parseV1(text) {
 /** Every record of a parsed file, in file order. */
 export const recordsOf = (parsed) => parsed.sections.flatMap((s) => s.records);
 
-/** Markdown tables in `lines`: [{ header, rows, line }] (cells trimmed). */
+/** Markdown tables in `lines` (a header row followed by a separator row): [{ header, rows, line }], cells trimmed. */
 export function parseTables(lines) {
   const tables = [];
   let cur = null;
@@ -111,11 +111,16 @@ export function parseTables(lines) {
     if (!cur) {
       cur = { header: row.map((c) => c.toLowerCase()), rows: [], line: i + 1, sepSeen: false };
       tables.push(cur);
-    } else if (row.every((c) => /^:?-+:?$/.test(c))) {
+    } else if (!cur.sepSeen && cur.rows.length === 0 && row.every((c) => /^:?-+:?$/.test(c))) {
       cur.sepSeen = true;
     } else {
       cur.rows.push({ cells: row, line: i + 1 });
     }
   });
-  return tables;
+  return tables.filter((t) => t.sepSeen);
+}
+
+/** 1-based numbers of the lines that belong to the tables of `lines` (header, separator and rows). */
+export function tableLineNumbers(lines) {
+  return new Set(parseTables(lines).flatMap((t) => [t.line, t.line + 1, ...t.rows.map((r) => r.line)]));
 }
