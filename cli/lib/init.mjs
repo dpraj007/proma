@@ -136,21 +136,21 @@ export function planInit(root, opts) {
   return { ...merged, files: [...merged.files, ...record.files], executable: hook.executable, removeDirs: [] };
 }
 
-/** Resolve the init options from parsed CLI values and the environment. */
-export function initOptions(root, { positionals, values }, env) {
+/** Resolve the init options from the parsed CLI (see args.mjs) and the environment. */
+export function initOptions(root, { positionals, values, flags }, env) {
   const name = oneLine(positionals[0] ?? basename(root));
   const desc = oneLine(positionals.slice(1).join(' '));
   if (name === '') throw new PromaError('E_ARGS', 'the project name is empty');
   return {
     name,
     desc: desc === '' ? 'to be defined (see IN-001)' : desc,
-    agent: resolveAgent(values.agent, env),
+    agent: resolveAgent(values['--agent'], env),
     date: today(env),
-    claude: Boolean(values.claude),
-    gemini: Boolean(values.gemini),
-    geminiMd: Boolean(values['gemini-md']),
-    preCommit: Boolean(values['pre-commit']),
-    force: Boolean(values.force),
+    claude: flags.has('--claude'),
+    gemini: flags.has('--gemini'),
+    geminiMd: flags.has('--gemini-md'),
+    preCommit: flags.has('--pre-commit'),
+    force: flags.has('--force'),
     env,
   };
 }

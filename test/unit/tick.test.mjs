@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { planTick, isDue, findRoot } from '../../cli/lib/tick.mjs';
+import { planTick, isDue } from '../../cli/lib/tick.mjs';
 import { loadProject } from '../../cli/lib/project.mjs';
 import { renderViews } from '../../cli/lib/render.mjs';
 import { writeAll } from '../../cli/lib/fsx.mjs';
@@ -254,7 +254,7 @@ test('self-heal: blocked with blocked_by none becomes open; duplicate IDs are re
   assert.equal(field(dir, 'proma/BACKLOG.md', 'TASK-050', 'status'), 'open');
   assert.match(read(dir, 'proma/LOG.md'), /TASK-050 healed — /);
   assert.equal((read(dir, 'proma/BACKLOG.md').match(/### TASK-051 —/g) ?? []).length, 2);
-  assert.match(plan.summary, /duplicate IDs TASK-051/);
+  assert.match(plan.warnings.join(' | '), /duplicate IDs TASK-051/);
   cleanup();
 });
 
@@ -264,7 +264,7 @@ test('a terminal record that is already in the archive stays put and is reported
   });
   const plan = tick(dir, '2026-12-09');
   assert.match(read(dir, 'proma/BACKLOG.md'), /### TASK-001/);
-  assert.match(plan.summary, /TASK-001 is terminal but already in archive/);
+  assert.match(plan.warnings.join(' | '), /TASK-001 is terminal but already in archive/);
   cleanup();
 });
 
@@ -319,16 +319,6 @@ test('an unavailable template directory leaves missing files alone', () => {
   const plan = planTick(loadProject(dir), '2026-12-09', { agent: AGENT, specDir: empty.dir });
   assert.equal(plan.changes.some((c) => c.path === 'proma/EXTENSIONS.md'), false);
   empty.cleanup();
-  cleanup();
-});
-
-test('findRoot walks up to the directory holding proma/', () => {
-  const { dir, cleanup } = project();
-  assert.equal(findRoot(join(dir, 'proma', 'decisions')), dir);
-  assert.equal(findRoot(dir), dir);
-  const none = tempDir();
-  assert.equal(findRoot(join(none.dir)), findRoot(none.dir));
-  none.cleanup();
   cleanup();
 });
 

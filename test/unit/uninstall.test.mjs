@@ -5,6 +5,7 @@ import { readFileSync, existsSync, readdirSync, statSync, mkdirSync } from 'node
 import { join } from 'node:path';
 import init from '../../cli/commands/init.mjs';
 import uninstall from '../../cli/commands/uninstall.mjs';
+import { main } from '../../cli/proma.mjs';
 import { shippedBlock } from '../../cli/lib/inject.mjs';
 import { tempDir, writeTree, fixture } from './_helpers.mjs';
 
@@ -257,7 +258,9 @@ test('uninstall rejects unknown flags and accepts --help', async () => {
   const { dir, cleanup } = tempDir();
   try {
     assert.equal((await call(uninstall, ['--nope'], dir)).code, 2);
-    assert.equal((await call(uninstall, ['--help'], dir)).code, 0);
+    let out = '';
+    assert.equal(await main(['uninstall', '--help'], { cwd: dir, env: {}, stdout: (s) => { out += s; }, stderr: () => {} }), 0);
+    assert.match(out, /^Usage: proma uninstall/);
   } finally { cleanup(); }
 });
 

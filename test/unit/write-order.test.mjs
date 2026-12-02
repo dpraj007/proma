@@ -80,6 +80,6 @@ test('a differing archive copy is still a duplicate clash and the live record st
     const arch = first.changes.find((c) => c.path.startsWith('proma/archive/') && c.content.includes('### TASK-003 — '));
     writeAll(dir, [{ path: arch.path, content: arch.content.replace(/^(### TASK-003 — .*)$/m, '$1 (edited)') }]);
     const second = planTick(loadProject(dir), '2026-12-09', { agent: 'test/agent' });
-    assert.match(second.summary, /already in archive\//);
+    assert.match(second.warnings.join(' | '), /already in archive\//);
   } finally { cleanup(); }
 });

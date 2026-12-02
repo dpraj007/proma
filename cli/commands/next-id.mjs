@@ -1,34 +1,29 @@
-// proma next-id <TASK|EPIC|IN|ADR> [--provisional]: print the next ID (§7).
+// proma next-id <TASK|EPIC|IN|ADR> [--provisional] [--root <dir>]: print the next ID (§7).
+import { EXIT, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { currentBranch } from '../lib/git.mjs';
-import { PromaError } from '../lib/errors.mjs';
 import { nextId, nextProvisionalId, provisionalSlug } from '../lib/ids.mjs';
 import { loadProject } from '../lib/project.mjs';
+import { hasProma, resolveRoot } from '../lib/root.mjs';
 import { CORE_PREFIXES } from '../lib/spec.mjs';
-import { findRoot } from '../lib/tick.mjs';
 
-const USAGE = 'proma next-id <TASK|EPIC|IN|ADR> [--provisional]';
+const USAGE = 'Usage: proma next-id <TASK|EPIC|IN|ADR> [--provisional] [--root <dir>]\n';
+const SPEC = { flags: ['--provisional'], values: ['--root'], positionals: { min: 1, max: 1 } };
 
 async function run(args, io) {
-  const provisional = args.includes('--provisional');
-  const rest = args.filter((a) => a !== '--provisional');
-  const prefix = (rest[0] ?? '').toUpperCase();
-  if (rest.length !== 1 || !CORE_PREFIXES.includes(prefix)) {
-    io.stderr(`proma next-id: expected one of ${CORE_PREFIXES.join(', ')}\nusage: ${USAGE}\n`);
-    return 2;
-  }
-  const root = findRoot(io.cwd);
-  if (!root) {
-    io.stderr('proma next-id: no proma/ directory found\n');
-    return 2;
-  }
+  const cli = parseOrUsage(io, 'next-id', USAGE, args, SPEC);
+  if (cli.exit !== undefined) return cli.exit;
+  const { parsed } = cli;
+  const prefix = parsed.positionals[0].toUpperCase();
+  if (!CORE_PREFIXES.includes(prefix)) return usageError(io, 'next-id', `expected one of ${CORE_PREFIXES.join(', ')}`, USAGE);
+  const root = resolveRoot({ root: parsed.values['--root'], cwd: io.cwd });
+  if (!hasProma(root)) return noProject(io, 'next-id', root);
   try {
     const model = loadProject(root);
-    io.stdout(`${provisional ? nextProvisionalId(model, prefix, provisionalSlug(currentBranch(root))) : nextId(model, prefix)}\n`);
-    return 0;
+    const id = parsed.flags.has('--provisional') ? nextProvisionalId(model, prefix, provisionalSlug(currentBranch(root))) : nextId(model, prefix);
+    io.stdout(`${id}\n`);
+    return EXIT.OK;
   } catch (err) {
-    if (!(err instanceof PromaError)) throw err;
-    io.stderr(`proma next-id: ${err.message}\n`);
-    return 2;
+    return failWith(io, 'next-id', err);
   }
 }
 

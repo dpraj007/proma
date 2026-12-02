@@ -179,7 +179,7 @@ test('an unexpected failure is reported on stderr and still exits 0', async () =
 test('a missing or unknown subcommand is a usage error (2)', async () => {
   const a = await runHook([], fixture('v2-valid'));
   assert.equal(a.code, 2);
-  assert.match(a.stderr, /usage: proma hook session-start/);
+  assert.match(a.stderr, /Usage: proma hook session-start/);
   assert.equal((await runHook(['session-end'], fixture('v2-valid'))).code, 2);
 });
 

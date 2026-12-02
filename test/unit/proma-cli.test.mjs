@@ -58,16 +58,29 @@ test('<command> --help prints the command usage', async () => {
   assert.match(buf.out, /proma render/);
 });
 
-test('a command that throws becomes exit 2 with a message, never a stack', async () => {
+test('an unexpected failure becomes exit 2 with a message, never a stack', async () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    mkdirSync(join(dir, 'proma'), { recursive: true });
+    writeFileSync(join(dir, 'proma', 'STATE.md'), '---\nprotocol: 2.0\n---\n');
+    const { buf, io } = capture(dir);
+    const code = await main(['render'], { ...io, stdout: () => { throw new Error('stdout closed'); } });
+    assert.equal(code, 2);
+    assert.match(buf.err, /^proma render: stdout closed\n$/);
+    assert.doesNotMatch(buf.err, /\n\s+at /);
+  } finally {
+    cleanup();
+  }
+});
+
+test('a write the project refuses is exit 1, not an internal error', async () => {
   const { dir, cleanup } = tempDir();
   try {
     mkdirSync(join(dir, 'proma', 'TODO.md'), { recursive: true }); // a directory where a view belongs
-    writeFileSync(join(dir, 'proma', 'STATE.md'), 'not frontmatter');
+    writeFileSync(join(dir, 'proma', 'STATE.md'), '---\nprotocol: 2.0\n---\n');
     const { buf, io } = capture(dir);
-    const code = await main(['render'], io);
-    assert.equal(code, 2);
+    assert.equal(await main(['render'], io), 1);
     assert.match(buf.err, /^proma render: /);
-    assert.doesNotMatch(buf.err, /\n\s+at /);
   } finally {
     cleanup();
   }
