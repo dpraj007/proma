@@ -8,6 +8,7 @@ import { today } from '../lib/clock.mjs';
 import { PromaError } from '../lib/errors.mjs';
 import { checkProject } from '../lib/check/index.mjs';
 import { planFinalize } from '../lib/finalize.mjs';
+import { assertWritable } from '../lib/guard.mjs';
 import { writeAll } from '../lib/fsx.mjs';
 import { loadProject } from '../lib/project.mjs';
 import { AGENT_ID_RE, PATHS } from '../lib/spec.mjs';
@@ -63,6 +64,7 @@ function execute(root, parsed, io) {
     io.stderr(`proma finalize-ids: refusing to finalize, fix these check errors first (${blocking.length}):\n${blocking.map(formatFinding).join('')}`);
     return 1;
   }
+  assertWritable(model);
   report(plan, io);
   if (parsed.flags.has('--dry-run')) {
     io.stdout(`dry run: would write ${plan.changes.length} file changes, nothing written\n`);

@@ -7,13 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { addDays, daysBetween, isValidDate, monthOf } from './clock.mjs';
 import { PromaError } from './errors.mjs';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.mjs';
+import { assertWritable } from './guard.mjs';
 import { appendLogLines, newestMentionDate } from './log.mjs';
 import { renderViews } from './render.mjs';
 import {
   appendRecord, emptyDoc, hasAnswer, parseRecords, recordText, removeField, removeRecord, serialize, setField,
 } from './records.mjs';
 import {
-  ENUMS, PATHS, PROTOCOL_VERSION, STATE_KEYS, THRESHOLDS, compareIds, isTerminal, parseId, parseLogLine, versionSkew,
+  ENUMS, PATHS, STATE_KEYS, THRESHOLDS, compareIds, isTerminal, parseId, parseLogLine,
 } from './spec.mjs';
 import { parseState, setFlags, setHandoff } from './state.mjs';
 import { newText, serializeText } from './text.mjs';
@@ -323,10 +324,7 @@ export function planTick(model, today, { force = false, agent = DEFAULT_AGENT, s
     const last = model.state?.frontmatter.values.last_tick;
     return { due: false, changes: [], summary: `tick not due (last_tick ${last}, today ${today})`, counts: null };
   }
-  const protocol = model.state?.frontmatter.values.protocol;
-  if (protocol !== undefined && versionSkew(protocol, PROTOCOL_VERSION) === 'major') {
-    throw new PromaError('E_SKEW', `project protocol ${protocol} is a different major version than this tool (${PROTOCOL_VERSION}); not writing`);
-  }
+  assertWritable(model);
   const steps = [applyAnswers, cleanReferences, resolveAnswered, archiveTerminal, flagInbox, flagTasks, healBlocked, healState, reportDuplicates, finish];
   const ctx = steps.reduce((c, step) => step(c), bootstrap(model, today, agent, specDir));
   return { due, changes: collectChanges(ctx, renderFinal(ctx)), summary: summarize(ctx), counts: ctx.counts };

@@ -7,7 +7,7 @@
 // they go only with --purge and only when init added them.
 // Originals that are edited (a hand-edited block, the Gemini settings) are copied
 // to proma/.backup/<stamp>/ first.
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PATHS, GITATTRIBUTES_LINE } from './spec.mjs';
 import { serializeText } from './text.mjs';
@@ -18,6 +18,8 @@ import { SETTINGS_PATH, unmergeGemini } from './gemini-settings.mjs';
 import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord, wasAdded } from './install-record.mjs';
 import { GITIGNORE_PATH, GITIGNORE_LINE } from './fsx-backup.mjs';
 import { linkInfo } from './fsx-safe.mjs';
+import { assertWritable } from './guard.mjs';
+import { loadProject } from './project.mjs';
 import { readIf, HOOK_PATH, HOOK_CONTENT } from './init.mjs';
 
 const GEMINI_MD = 'GEMINI.md';
@@ -123,6 +125,7 @@ function purgeError(files) {
  * without --yes) or { files, warnings, notes, executable, removeDirs }.
  */
 export function planUninstall(root, opts) {
+  if (!opts.purge && existsSync(join(root, ...PATHS.state.split('/')))) assertWritable(loadProject(root));
   const prior = parseInstallRecord(readIf(root, INSTALL_RECORD_PATH)?.text);
   const gemini = geminiRemoval(root, prior.gemini ?? null);
   const tree = opts.purge ? walk(root, 'proma') : { files: [], dirs: [], links: [] };

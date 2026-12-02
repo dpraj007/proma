@@ -18,6 +18,8 @@ import {
 } from './install-record.mjs';
 import { GITIGNORE_PATH, GITIGNORE_LINE, ignoresBackups } from './fsx-backup.mjs';
 import { linkInfo } from './fsx-safe.mjs';
+import { assertWritable } from './guard.mjs';
+import { loadProject } from './project.mjs';
 
 export const HOOK_PATH = '.git/hooks/pre-commit';
 export const HOOK_CONTENT = '#!/bin/sh\n# Installed by `proma init --pre-commit`; `proma uninstall` removes it.\nnpx -y proma-cli check\n';
@@ -124,6 +126,7 @@ export function planInit(root, opts) {
   if (!opts.force && existsSync(toDisk(root, PATHS.state))) {
     return { error: `${PATHS.state} already exists, so this project is already set up. Run \`proma upgrade\` to refresh it, or \`proma migrate\` if it is a v1 project (or pass --force to re-scaffold with .bak copies).` };
   }
+  if (opts.force) assertWritable(loadProject(root));
   const vars = { PROJECT_NAME: opts.name, PROJECT_DESC: opts.desc, DATE: opts.date, AGENT: opts.agent };
   const scaffold = [...scaffoldFiles(vars), { ...vendoredProtocol(), backup: true }];
   const gemini = geminiSettingsChanges(root, opts);

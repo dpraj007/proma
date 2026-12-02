@@ -1,25 +1,22 @@
-// `proma upgrade` planning (PROTOCOL §21): re-vendor PROTOCOL.md, refresh the
-// AGENTS.md block, bump `protocol:` for an older MINOR. It refuses a v1
-// project, a newer MAJOR and never downgrades. (Running `check` before the
-// bump, §21, is wired in the CLI once the check command exists.)
-import { PATHS, PROTOCOL_VERSION, PROTOCOL_MAJOR, PROTOCOL_MINOR, parseVersion } from './spec.mjs';
+// `proma upgrade` planning (PROTOCOL §21): refuse a v1 project, a newer protocol and
+// any `proma check` error, then re-vendor PROTOCOL.md, refresh the AGENTS.md block
+// and bump `protocol:` for an older MINOR. Never downgrades, never commits.
+import { PATHS, parseVersion } from './spec.mjs';
+import { checkProject } from './check/index.mjs';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.mjs';
+import { TOOL, skewError } from './guard.mjs';
 import { serializeText } from './text.mjs';
 import { agentsChanges, mergeChanges, NO_CHANGES } from './inject.mjs';
 import { readIf, vendoredProtocol } from './init.mjs';
+import { loadProject } from './project.mjs';
 
-const TOOL = Object.freeze({ version: PROTOCOL_VERSION, major: PROTOCOL_MAJOR, minor: PROTOCOL_MINOR });
 const MARKER_RE = /^<!-- proma-protocol: (\S+) -->/;
 
-/** Compare a project protocol `{ major, minor }` with the tool; returns an error message or null. */
-function skewError(what, version, tool) {
-  if (version.major > tool.major) return `${what} says protocol ${version.major}.${version.minor}, which is newer than this tool (${tool.version}). Update proma-cli; nothing was changed.`;
-  if (version.major < tool.major) return `${what} says protocol ${version.major}.${version.minor}, older than this tool (${tool.version}) across a MAJOR change. Run \`proma migrate\`.`;
-  if (version.minor > tool.minor) return `${what} says protocol ${version.major}.${version.minor}, newer than this tool (${tool.version}); not downgrading. Update proma-cli.`;
-  return null;
-}
+/** check findings that upgrade repairs itself (the vendored copy, the block) or that are derived (views). */
+const repaired = (f) => f.rule === 'block-missing' || f.rule === 'stale-view'
+  || (f.rule === 'missing-file' && (f.file === PATHS.protocol || f.file === PATHS.agents));
 
-function checkProject(state, vendored, tool) {
+function versionCheck(state, vendored, tool) {
   const fm = parseFrontmatter(state.text);
   if (!Object.hasOwn(fm.values, 'protocol')) {
     return { error: `${PATHS.state} has no \`protocol:\` frontmatter, so this is a v1 project. Run \`proma migrate\` first.` };
@@ -30,6 +27,15 @@ function checkProject(state, vendored, tool) {
   const vendoredVersion = marker ? parseVersion(marker[1]) : null;
   const error = skewError(PATHS.state, version, tool) ?? (vendoredVersion ? skewError(PATHS.protocol, vendoredVersion, tool) : null);
   return error ? { error } : { version };
+}
+
+/** Refuse while `check` reports errors that upgrade would not repair (§21: upgrade runs check first). */
+function checkError(root) {
+  const errors = checkProject(loadProject(root)).findings.filter((f) => f.severity === 'error' && !repaired(f));
+  if (errors.length === 0) return null;
+  const list = errors.slice(0, 10).map((f) => `  ${f.file}:${f.line}: ${f.rule}: ${f.message}`).join('\n');
+  const more = errors.length > 10 ? `\n  ... and ${errors.length - 10} more` : '';
+  return `proma check reports ${errors.length} error(s); fix them first (run \`proma check\`). Nothing was changed.\n${list}${more}`;
 }
 
 function protocolChanges(vendored) {
@@ -52,8 +58,10 @@ export function planUpgrade(root, opts, tool = TOOL) {
   const state = readIf(root, PATHS.state);
   if (!state) return { error: `${PATHS.state} not found: this is not a ProMa project. Run \`proma init\` first.` };
   const vendored = readIf(root, PATHS.protocol);
-  const checked = checkProject(state, vendored, tool);
+  const checked = versionCheck(state, vendored, tool);
   if (checked.error) return { error: checked.error };
+  const failed = checkError(root);
+  if (failed) return { error: failed };
   const merged = mergeChanges(
     protocolChanges(vendored),
     agentsChanges(readIf(root, PATHS.agents)),
