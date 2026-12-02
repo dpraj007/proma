@@ -120,7 +120,7 @@ test('context content: fresh tick, yellow and red counts, answers to apply, rela
   cleanup();
 });
 
-test('context is clipped to 400 characters and hostile values are sanitized', () => {
+test('context is clipped to 400 characters and values that are not valid ids print unknown', () => {
   const { dir, cleanup } = tempCopy(fixture('v2-valid'));
   const long = 'X'.repeat(500);
   const state = readLf(join(dir, 'proma/STATE.md')).replace('current_task: TASK-004', `current_task: ${long}\u0007‮`).replace('state: clean', 'state: mid-edit');
@@ -128,7 +128,8 @@ test('context is clipped to 400 characters and hostile values are sanitized', ()
   const text = buildContext(dir, '2026-12-09');
   assert.ok(text.length <= MAX_CONTEXT_CHARS, `${text.length}`);
   assert.doesNotMatch(text, /[^\x20-\x7e—]/);
-  assert.match(text, /^ProMa: current task X{40}\./);
+  assert.match(text, /^ProMa: current task unknown./);
+  assert.doesNotMatch(text, /XXX/);
   cleanup();
 });
 
