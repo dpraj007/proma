@@ -261,7 +261,7 @@ Firmware and telemetry for a small network of coastal weather stations.
 ## ProMa — project management (protocol 2.0)
 Work here is tracked in `proma/` (markdown). Read `proma/PROTOCOL.md` before editing anything in `proma/`.
 **Every session, before other work (PROTOCOL §8):**
-1. Run `date +%F`; if in git, run `git status --porcelain -- proma/` first; read `proma/STATE.md`.
+1. Get today's date (`date +%F`, or `Get-Date -Format yyyy-MM-dd` in PowerShell); if in git, run `git status --porcelain -- proma/` first; read `proma/STATE.md`.
 2. If `## Handoff` says `mid-edit`, or another agent left uncommitted `proma/` changes, ask the human before resuming.
 3. Apply answered items in `proma/INBOX.md`. If `last_tick` is before today, run the tick (`proma tick`, or PROTOCOL §9 by hand).
 4. Pick the highest-priority task with `status: open` and `blocked_by: none`.

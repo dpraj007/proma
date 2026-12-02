@@ -9,7 +9,7 @@ ProMa keeps a project's plan, work queue, human questions and decisions in plain
 
 - The markdown files are authoritative. A CLI (`proma`) is an optional helper; everything it does can be done by hand with this document.
 - Work is exchanged in turns. There is no locking. Unattended agents follow §17 instead.
-- Terms. **Today** is the local date from `date +%F`, never a guess. **Agent id** is `<harness>/<model>`. **Terminal** means task `done|cancelled`, epic `closed`, IN `resolved`. **Live files** are every file of §2 except `archive/`.
+- Terms. **Today** is the local date (`date +%F`; PowerShell: `Get-Date -Format yyyy-MM-dd`), never a guess. **Agent id** is `<harness>/<model>`. **Terminal** means task `done|cancelled`, epic `closed`, IN `resolved`. **Live files** are every file of §2 except `archive/`.
 
 ## 2. Files
 
@@ -178,7 +178,7 @@ Legal status transitions. Anything else is illegal; a terminal record is never r
 
 Run at the start of every session, in this order. Do not write anything before step 1 finishes.
 
-1. **Preflight.** Run `date +%F`. If the project is in a git repo, run `git status --porcelain -- proma/` and remember whether it printed anything (`DIRTY`). Without git, skip it. If `proma/STATE.md` does not exist, stop (offer `init` if the user wants it).
+1. **Preflight.** Get today's date (§1). If the project is in a git repo, run `git status --porcelain -- proma/` and remember whether it printed anything (`DIRTY`). Without git, skip it. If `proma/STATE.md` does not exist, stop (offer `init` if the user wants it).
 2. **Read** STATE.md frontmatter and `## Handoff`. Apply §21 (protocol skew): stop if the project's major version is newer than you understand.
 3. **Relay guard.** If `state` is `mid-edit`, or `DIRTY` and `last_agent` is not your own id, tell the human what the Handoff and `uncommitted` say and ask before resuming that task or touching its files. A clean tree with a different `last_agent` needs no warning. If unattended (§17), do not resume it: file an IN (`gate: decision`) and choose another task.
 4. **Apply answers** (§10).
