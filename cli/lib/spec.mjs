@@ -362,3 +362,24 @@ export function parseLogLine(line) {
 export function formatLogLine({ date, agent, subject = '-', event, text }) {
   return `- ${date} [${agent}] ${subject} ${event} — ${text}`;
 }
+
+// --- ADR file names (§12) ----------------------------------------------------
+const ADR_FILE_FINAL_RE = /^(ADR-\d{3,})-(.+)\.md$/;
+const ADR_FILE_PROV_RE = /^(ADR-[a-z][a-z0-9]{0,11}-[1-9]\d*)-(.+)\.md$/;
+export const ADR_SLUG_MAX = 50;
+
+/** Lowercase hyphenated slug of a title, at most 50 characters (§12). */
+export function slugify(title) {
+  return String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, ADR_SLUG_MAX).replace(/-+$/, '');
+}
+
+/** 'ADR-003-use-x.md' -> { id: 'ADR-003', slug: 'use-x' }; null if the name has no ADR ID. */
+export function parseAdrFilename(name) {
+  const m = ADR_FILE_FINAL_RE.exec(name) ?? ADR_FILE_PROV_RE.exec(name);
+  return m ? { id: m[1], slug: m[2] } : null;
+}
+
+/** File name for an ADR: adrFilename('ADR-003', 'Use X!') -> 'ADR-003-use-x.md'. */
+export function adrFilename(id, title) {
+  return `${id}-${slugify(title)}.md`;
+}
