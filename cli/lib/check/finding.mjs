@@ -1,11 +1,13 @@
 // Finding helpers for `proma check`: construction, ordering, strict mode.
 import { ruleInfo } from '../spec.mjs';
+import { redactSecrets } from '../redact.mjs';
 
 /** Rule name used when a rule crashes; it is never part of PROTOCOL §22. */
 export const INTERNAL_RULE = 'internal-error';
 
 /**
  * Build one finding. `severity` defaults to the first severity of the rule.
+ * The message is passed through `redactSecrets`, whatever the rule.
  * @returns {{rule:string,severity:'error'|'warning',file:string,line:number,message:string}}
  */
 export function finding(rule, file, line, message, severity) {
@@ -15,7 +17,7 @@ export function finding(rule, file, line, message, severity) {
     severity: severity ?? info?.severities[0] ?? 'error',
     file,
     line: Number.isInteger(line) && line > 0 ? line : 0,
-    message: String(message),
+    message: redactSecrets(message), // central: no rule can echo a secret it quoted
   });
 }
 
