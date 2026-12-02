@@ -1,7 +1,7 @@
 {
   "name": "proma",
-  "description": "ProMa — general-purpose project management plugin. Tracks epics, tasks, human inbox, and decisions using pure markdown. Install and run /proma:init to get started.",
-  "version": "1.0.1",
+  "description": "ProMa 2.0: a harness-agnostic project-management protocol in plain markdown. Tracks epics, tasks, a human inbox and decisions in a proma/ directory that any coding agent can read and write.",
+  "version": "2.0.0-alpha.0",
   "author": { "name": "Dhairyasheel Patil", "email": "dp3979@nyu.edu" },
   "license": "MIT",
   "keywords": ["project-management", "pm", "keel", "tasks", "epics"]

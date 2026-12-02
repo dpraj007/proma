@@ -1,0 +1,12 @@
+{
+  "name": "proma",
+  "description": "ProMa: project management in plain markdown for coding agents.",
+  "owner": { "name": "Dhairyasheel Patil" },
+  "plugins": [
+    {
+      "name": "proma",
+      "source": "./",
+      "description": "ProMa 2.0: a harness-agnostic project-management protocol in plain markdown."
+    }
+  ]
+}
