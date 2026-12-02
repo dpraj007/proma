@@ -14,11 +14,12 @@ import { parseState } from '../../cli/lib/state.mjs';
 import { parseFrontmatter } from '../../cli/lib/frontmatter.mjs';
 import command from '../../cli/commands/check.mjs';
 import { fixture, tempCopy } from './_helpers.mjs';
+import { budget } from './_perf.mjs';
 
 const GH = `ghp_${'a1B2'.repeat(9)}`; // ghp_ + 36 characters
 const AWS1 = 'AKIAABCDEFGHIJKLMNOP';
 const AWS2 = 'AKIAQRSTUVWXYZ234567';
-const BOUND_MS = 500;
+const BOUND_MS = budget(500);
 
 const timed = (fn) => {
   const start = process.hrtime.bigint();

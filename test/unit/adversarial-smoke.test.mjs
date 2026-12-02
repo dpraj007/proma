@@ -6,9 +6,10 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO, fixture, tempCopy } from './_helpers.mjs';
+import { budget } from './_perf.mjs';
 
 const CLI = join(REPO, 'cli', 'proma.mjs');
-const LIMIT_MS = 2000;
+const LIMIT_MS = budget(2000);
 
 const ATTACKS = {
   'huge ## heading in STATE.md (200k spaces)': (dir) => {

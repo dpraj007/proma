@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import { performance } from 'node:perf_hooks';
-import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,6 +9,7 @@ import { PassThrough } from 'node:stream';
 import hook from '../../cli/commands/hook.mjs';
 import { MAX_CONTEXT_CHARS, buildContext, formatOutput, readStdin, workspaceFrom } from '../../cli/lib/hook.mjs';
 import { REPO, fixture, readLf, tempCopy, tempDir } from './_helpers.mjs';
+import { budget, nodeStartupMs } from './_perf.mjs';
 
 function makeIo(cwd, { stdin = '', today = '2026-12-09' } = {}) {
   const out = [];
@@ -199,7 +199,7 @@ test('readStdin: collects data until end, returns empty for a TTY or missing str
   const silent = new PassThrough();
   const started = Date.now();
   assert.equal(await readStdin(silent, 50), '');
-  assert.ok(Date.now() - started < 1000);
+  assert.ok(Date.now() - started < budget(1000));
   const big = new PassThrough();
   setImmediate(() => big.write(Buffer.alloc(1_100_000, 97)));
   assert.equal((await readStdin(big, 2000)).length, 1_100_000, 'oversized input stops reading at the cap');
@@ -237,7 +237,7 @@ test('child process: a stdin pipe that never closes does not hang the hook', asy
   const r = await child(fixture('v2-valid'), ['session-start'], { keepStdinOpen: true });
   assert.equal(r.code, 0);
   assert.match(claudeContext(r.stdout), /^ProMa: current task TASK-004/);
-  assert.ok(r.ms < 2000, `took ${r.ms} ms`);
+  assert.ok(r.ms < budget(2000), `took ${r.ms} ms`);
 });
 
 test('child process: stdin JSON with a workspace path and a quick close', async () => {
@@ -262,23 +262,12 @@ test('child process: no proma/ prints nothing; corrupt STATE exits 0', async () 
   cleanup();
 });
 
-// Bare `node` startup on the same machine, best of n: the yardstick for the hook's own cost.
-function nodeBaselineMs(n = 5) {
-  const runs = [];
-  for (let i = 0; i < n; i += 1) {
-    const t = performance.now();
-    spawnSync(process.execPath, ['-e', '0']);
-    runs.push(performance.now() - t);
-  }
-  return Math.min(...runs);
-}
-
 test('child process: the hook adds well under 300 ms on top of bare node startup', async () => {
   await child(fixture('v2-valid'), ['session-start']); // warm the file cache
   const runs = [];
   for (let i = 0; i < 5; i += 1) runs.push((await child(fixture('v2-valid'), ['session-start'])).ms);
   const best = Math.min(...runs);
-  const baseline = nodeBaselineMs();
+  const baseline = nodeStartupMs();
   console.log(`# hook best ${best.toFixed(0)} ms vs bare node ${baseline.toFixed(0)} ms`);
-  assert.ok(best - baseline < 300, `hook overhead was ${(best - baseline).toFixed(0)} ms`);
+  assert.ok(best - baseline < budget(300), `hook overhead was ${(best - baseline).toFixed(0)} ms`);
 });
