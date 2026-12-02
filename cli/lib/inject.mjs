@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BLOCK, BUDGETS, PATHS } from './spec.mjs';
 import { serializeText, normalizeEol } from './text.mjs';
+import { linkInfo, sameFile } from './fsx-safe.mjs';
+import { liveMask } from './records.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The shipped `spec/` directory (resolved from this file, not the cwd). */
@@ -16,9 +18,6 @@ export const SPEC_DIR = join(HERE, '..', '..', 'spec');
 const KNOWN_PATH = join(HERE, 'known-blocks.json');
 
 export const IMPORT_LINE = '@AGENTS.md';
-const START_RE = /^<!-- PROMA:START(?: v(\d+))? -->[ \t]*$/m;
-const END_RE = /^<!-- PROMA:END -->[ \t]*$/m;
-const IMPORT_RE = /^[ \t]*@AGENTS\.md[ \t]*$/m;
 const H1_RE = /^# \S/;
 
 /** The shipped instruction block as LF text without a trailing newline. */
@@ -37,19 +36,53 @@ export function knownHashes() {
   return new Set(data.blocks.map((b) => b.sha256));
 }
 
+const START_PREFIX = '<!-- PROMA:START';
+const START_SUFFIX = ' -->';
+
+/** A line without its trailing spaces and tabs (a reverse scan, no regex). */
+function trimBlanks(line) {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end -= 1;
+  return end === line.length ? line : line.slice(0, end);
+}
+
+/** The version digits of a START sentinel line, null for the v1 sentinel, undefined when it is no sentinel. */
+function startVersion(line) {
+  const t = trimBlanks(line);
+  if (!t.startsWith(START_PREFIX) || !t.endsWith(START_SUFFIX) || t.length < START_PREFIX.length + START_SUFFIX.length) return undefined;
+  const middle = t.slice(START_PREFIX.length, t.length - START_SUFFIX.length);
+  if (middle === '') return null;
+  const digits = middle.slice(2);
+  if (!middle.startsWith(' v') || digits === '') return undefined;
+  for (let i = 0; i < digits.length; i += 1) if (digits[i] < '0' || digits[i] > '9') return undefined;
+  return digits;
+}
+
 /**
  * Locate the first PROMA block (v1 `<!-- PROMA:START -->` or `v2`) in LF text.
  * Returns null, or { start, end, version, unterminated }: offsets into `text`
  * (`end` is exclusive, after the END sentinel, or -1 when unterminated);
  * `version` is the digits after `v`, or null for the v1 sentinel.
+ * Scans line by line (linear on any input).
  */
 export function findBlock(text) {
-  const m = START_RE.exec(text);
-  if (!m) return null;
-  const version = m[1] ?? null;
-  const tail = END_RE.exec(text.slice(m.index));
-  if (!tail) return { start: m.index, end: -1, version, unterminated: true };
-  return { start: m.index, end: m.index + tail.index + BLOCK.end.length, version, unterminated: false };
+  let at = 0;
+  let start = -1;
+  let version = null;
+  while (at <= text.length) {
+    const stop = text.indexOf('\n', at);
+    const lineEnd = stop < 0 ? text.length : stop;
+    const line = text.slice(at, lineEnd);
+    if (start < 0) {
+      const v = startVersion(line);
+      if (v !== undefined) { start = at; version = v; }
+    } else if (trimBlanks(line) === BLOCK.end) {
+      return { start, end: at + BLOCK.end.length, version, unterminated: false };
+    }
+    if (stop < 0) break;
+    at = stop + 1;
+  }
+  return start < 0 ? null : { start, end: -1, version, unterminated: true };
 }
 
 const splice = (text, found, replacement) => text.slice(0, found.start) + replacement + text.slice(found.end);
@@ -123,8 +156,12 @@ export function removeBlock(text) {
 
 // --- single-line helpers (CLAUDE.md, GEMINI.md, .gitattributes) --------------
 
-/** True when a line of `text` is exactly `@AGENTS.md`. */
-export const hasImportLine = (text) => IMPORT_RE.test(text);
+/** True when a line of `text` outside code fences and HTML comments is exactly `@AGENTS.md`. */
+export const hasImportLine = (text) => {
+  const lines = text.split('\n');
+  const live = liveMask(lines);
+  return lines.some((l, i) => live[i] && l.trim() === IMPORT_LINE);
+};
 
 /** Append `line`, matching the file's final-newline style so removeLine is its exact inverse. */
 export function appendLine(text, line) {
@@ -132,32 +169,40 @@ export function appendLine(text, line) {
   return `${text}\n${line}`;
 }
 
-/** Drop every line equal (after trim) to `line`. */
+/** Drop every line equal (after trim) to `line`, except lines inside code fences or HTML comments. */
 export function removeLine(text, line) {
-  return text.split('\n').filter((l) => l.trim() !== line).join('\n');
+  const lines = text.split('\n');
+  const live = liveMask(lines);
+  return lines.filter((l, i) => !(live[i] && l.trim() === line)).join('\n');
 }
 
 /**
  * Plan the `@AGENTS.md` import for CLAUDE.md or GEMINI.md.
  * Actions: 'create' (only when `create`), 'append', 'replace' (a PROMA block
  * becomes the single line), 'noop', 'skip' (absent file, `create` false).
+ * `added` is true when this run introduces the `@AGENTS.md` line (uninstall removes only those).
  */
 export function planImport(file, { create }) {
-  if (!file) return create ? { action: 'create', content: `${IMPORT_LINE}\n`, warnings: [] } : untouched('skip');
+  if (!file) return create ? { action: 'create', content: `${IMPORT_LINE}\n`, warnings: [], added: true } : untouched('skip');
   const found = findBlock(file.text);
   if (found && !found.unterminated) {
-    const text = hasImportLine(file.text) ? removeBlock(file.text) : splice(file.text, found, IMPORT_LINE);
-    return { action: 'replace', content: serialize(file, text), warnings: [] };
+    const had = hasImportLine(file.text);
+    const text = had ? removeBlock(file.text) : splice(file.text, found, IMPORT_LINE);
+    return { action: 'replace', content: serialize(file, text), warnings: [], added: !had };
   }
   const warnings = found ? ['an unterminated PROMA block was left in place; remove it by hand.'] : [];
   if (hasImportLine(file.text)) return untouched('noop', warnings);
-  return { action: 'append', content: serialize(file, appendLine(file.text, IMPORT_LINE)), warnings };
+  return { action: 'append', content: serialize(file, appendLine(file.text, IMPORT_LINE)), warnings, added: true };
 }
 
 // --- change sets ---------------------------------------------------------------
 
-/** A change set is { files: [{ path, content }], warnings: string[], notes: string[] }. */
-export const NO_CHANGES = Object.freeze({ files: [], warnings: [], notes: [] });
+/**
+ * A change set is { files: [{ path, content, backup? }], warnings, notes, added }.
+ * `backup: true` asks writeAll to copy the original into proma/.backup/ first;
+ * `added` lists the install-record tokens the change would introduce (install-record.mjs).
+ */
+export const NO_CHANGES = Object.freeze({ files: [], warnings: [], notes: [], added: [] });
 
 /** Concatenate change sets. */
 export function mergeChanges(...sets) {
@@ -165,16 +210,17 @@ export function mergeChanges(...sets) {
     files: sets.flatMap((s) => s.files),
     warnings: sets.flatMap((s) => s.warnings),
     notes: sets.flatMap((s) => s.notes),
+    added: sets.flatMap((s) => s.added ?? []),
   };
 }
 
-/** The `.bak` entry that preserves an existing file before it is modified. */
-export const backupEntry = (path, file) => ({ path: `${path}.bak`, content: serializeText(file) });
+/** A written file entry; an existing original is preserved under proma/.backup/ by writeAll. */
+export const writeEntry = (path, content, existing) => ({ path, content, ...(existing ? { backup: true } : {}) });
 
 const written = (path, file, plan) => ({
-  files: [{ path, content: plan.content }, ...(file ? [backupEntry(path, file)] : [])],
+  ...NO_CHANGES,
+  files: [writeEntry(path, plan.content, file)],
   warnings: plan.warnings,
-  notes: [],
 });
 
 /** Change set for AGENTS.md (see planAgents). */
@@ -182,18 +228,36 @@ export function agentsChanges(file, options) {
   const plan = planAgents(file, options);
   if (plan.action === 'conflict') {
     return {
+      ...NO_CHANGES,
       files: [{ path: `${PATHS.agents}.proma-new`, content: plan.proposed }],
       warnings: plan.warnings,
       notes: [`${PATHS.agents} has a hand-edited ProMa block, so it was not overwritten. Review ${PATHS.agents}.proma-new and replace the block by hand (diff ${PATHS.agents} ${PATHS.agents}.proma-new).`],
     };
   }
-  if (plan.content === null) return { files: [], warnings: plan.warnings, notes: [] };
+  if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings };
   return written(PATHS.agents, file, plan);
+}
+
+/**
+ * Decide what to do with an import file that is a symlink (pure: `info` is fsx-safe linkInfo,
+ * `toAgents` says whether it resolves to AGENTS.md). Returns null (a regular file, or a link
+ * that is written through) or { note } / { warning } for a file that must be left alone.
+ */
+export function linkVerdict(path, info, toAgents) {
+  if (!info.link) return null;
+  if (toAgents) return { note: `${path} is a symlink to ${PATHS.agents}, so it already loads the ProMa block; left as it is.` };
+  if (!info.inside) return { warning: `${path} is a symlink that leaves the project; left untouched. Add ${IMPORT_LINE} to its target by hand.` };
+  return null;
+}
+
+/** linkVerdict for `path` under `root` (touches the disk). */
+export function importLinkVerdict(root, path) {
+  return linkVerdict(path, linkInfo(root, path), sameFile(root, path, PATHS.agents));
 }
 
 /** Change set for an `@AGENTS.md` import file (CLAUDE.md or GEMINI.md). */
 export function importChanges(path, file, create) {
   const plan = planImport(file, { create });
-  if (plan.content === null) return { files: [], warnings: plan.warnings.map((w) => `${path}: ${w}`), notes: [] };
-  return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`) };
+  if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings.map((w) => `${path}: ${w}`) };
+  return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`), added: plan.added ? [`import:${path}`] : [] };
 }

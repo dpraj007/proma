@@ -8,7 +8,7 @@ Zero-dependency ESM (`.mjs`, Node >= 18). Everything here is synchronous and pur
 - **Line numbers are 1-based** and refer to the LF text, which are the file's line numbers (a BOM is not a line; CRLF counts as one line break).
 - **Immutable.** Parsed documents and the project model are deeply frozen (the `files` Map is the one exception, treat it as read-only). Edit helpers return **new** objects and never mutate their input.
 - **Parsers never throw on bad project content.** They collect problems in `errors` arrays as `{ rule, line, message }` where `rule` is a stable §22 rule name (`malformed-record`, `duplicate-key`, `malformed-frontmatter`, `bad-handoff`). Validation of values (enums, dates, references, ...) is NOT done by the parsers; that is `check`.
-- **Error model.** Bad *content* never throws. Programmer or environment faults throw `PromaError` (`errors.mjs`): `err.code` is a stable string, `err.details` a frozen object. Codes: `E_NOT_FOUND`, `E_READ` (text), `E_FRONTMATTER`, `E_FRONTMATTER_KEY`, `E_FRONTMATTER_VALUE` (frontmatter), `E_NO_RECORD`, `E_DUPLICATE_ID`, `E_FIELD_KEY`, `E_FIELD_VALUE`, `E_BAD_RECORD` (records), `E_PATH`, `E_ARGS`, `E_WRITE` (fsx), `E_ROOT` (project). `git.mjs` never throws at all.
+- **Error model.** Bad *content* never throws. Programmer or environment faults throw `PromaError` (`errors.mjs`): `err.code` is a stable string, `err.details` a frozen object. Codes: `E_NOT_FOUND`, `E_READ` (text), `E_FRONTMATTER`, `E_FRONTMATTER_KEY`, `E_FRONTMATTER_VALUE` (frontmatter), `E_NO_RECORD`, `E_DUPLICATE_ID`, `E_FIELD_KEY`, `E_FIELD_VALUE`, `E_BAD_RECORD` (records), `E_PATH`, `E_ARGS`, `E_WRITE`, `E_MIXED_EOL` (fsx), `E_ROOT` (project), `E_SKEW` (guard), `E_UNREADABLE`, `E_STATE` (tick). `git.mjs` never throws at all.
 - **Paths** inside the model are root-relative POSIX strings (`proma/STATE.md`) even on Windows. Use `node:path` `join(root, ...rel.split('/'))` for disk access.
 - **Tests:** `node scripts/run-tests.mjs` (or `node --test "test/unit/**/*.test.mjs"` on Node >= 21); coverage with `--coverage` / `--experimental-test-coverage`. Test helpers live in `test/unit/_helpers.mjs` (`fixture()`, `tempCopy()`, `tempDir()`, `writeTree()`, `readLf()`). Frozen "today" for fixtures: `PROMA_TODAY=2026-12-02`.
 
@@ -131,7 +131,7 @@ today({ PROMA_TODAY: '2026-12-02' });      // '2026-12-02'
 
 ## text.mjs
 
-File content as `{ text, eol, bom, mixed }`. `text` is LF-normalized without BOM, `eol` is `'\n'` or `'\r\n'` (dominant style, CRLF wins ties), `mixed` is true if both styles occurred (the minority style is lost on write).
+File content as `{ text, eol, bom, mixed }`. `text` is LF-normalized without BOM, `eol` is `'\n'` or `'\r\n'` (dominant style, CRLF wins ties), `mixed` is true if both styles occurred (the minority style is lost on write, so `writeAll` refuses to rewrite such a file without `forceEol`). `cleanLine(value, max?)` makes untrusted text printable on one terminal line (controls, zero-width and bidi characters to spaces, whitespace collapsed, cut to `max` with an ellipsis).
 
 - **`readText(path) -> file`** throws `PromaError` `E_NOT_FOUND` (missing) or `E_READ` (anything else), `details.path` set.
 - **`readTextIfExists(path) -> file | null`** same, but returns `null` when the file is missing.
@@ -340,18 +340,38 @@ isRepo(root);                                            // false when git is mi
 
 ## fsx.mjs
 
-- **`writeAll(rootDir, files, { backup = false } = {}) -> { written, created, backedUp, removed }`**: `files` is `[{ path, content }]`; `content: null` deletes the file. Every path must resolve inside `rootDir` (relative or absolute-inside; `..`, empty, NUL, the root itself, duplicates are rejected before anything is written, `E_PATH`). Order: validate everything, write temp files (`.<name>.<hex>.tmp` in the target directory), copy originals to `<file>.bak` when `backup`, then rename the temps over the targets (parent directories are created). Returns root-relative POSIX paths sorted by path.
-  - Failure: throws `PromaError` `E_WRITE` with `details = { changed: string[], failed: string, backups: string[] }` (files already replaced, the file that failed, `.bak` files made); temp files are always removed. There is no rollback: the `.bak` copies are the recovery path. `E_ARGS` for a malformed `files` argument.
+- **`writeAll(rootDir, files, { backup = false, now = new Date(), forceEol = false } = {}) -> { written, created, backedUp, removed, backupDir }`**: `files` is `[{ path, content, backup? }]`; `content: null` deletes the file. Every path must resolve inside `rootDir` (relative or absolute-inside; `..`, empty, NUL, the root itself, duplicates are rejected before anything is written, `E_PATH`). Returns root-relative POSIX paths sorted by path.
+  - **Order.** Validate everything (paths, symlinks, mixed EOL), write temp files (`.<name>.<hex>.tmp` in the target directory), copy the originals to the backup directory, then rename in *commit order*: new files and `proma/archive/` files first, other replacements next, deletions after that and `proma/STATE.md` LAST (the commit marker: a failed run never bumps `last_tick`, and a record is stored in the archive before it leaves BACKLOG). Parent directories are created.
+  - **Backups.** `backup: true` (option, every target) or `backup: true` on an entry (that file) copies each EXISTING original, before anything is replaced, to `proma/.backup/<YYYYMMDD-HHMMSS>[-n]/<original relative path>` (`fsx-backup.mjs`). A backup is never overwritten: every run that backs something up creates a new directory (`-1`, `-2`, ... when the second is taken). `backedUp` lists the copies, `backupDir` the directory (`null` when nothing was backed up). Nothing is ever written next to a user file; `init` adds `proma/.backup/` to `.gitignore`.
+  - **Symlinks and junctions** (`fsx-safe.mjs`). Inside `proma/` no path component may be a link (E_PATH, also for the backup directory). Elsewhere a link must resolve inside the real project root; a linked FILE is written through to its target (the link survives), a linked directory is followed, a link that leaves the root or dangles is refused. Deleting a linked file removes the link. `resolveInside` itself stays lexical.
+  - **Mixed line endings.** Rewriting an existing file whose text has both CRLF and LF throws `E_MIXED_EOL` (nothing written) unless `forceEol` (CLI: `--force-eol`).
+  - Failure: throws `PromaError` `E_WRITE` with `details = { changed: string[], failed: string, backups: string[], backupDir? }` (files already replaced, the file that failed, backup copies made); temp files are always removed. There is no rollback: the backups are the recovery path. `E_ARGS` for a malformed `files` argument.
   - Content is written as UTF-8; pass the string from `serializeText(...)` to keep EOL and BOM.
-- **`resolveInside(rootDir, path) -> absolutePath`**: the path check used by `writeAll`; throws `E_PATH`. Symlinks are not resolved.
+- **`resolveInside(rootDir, path) -> absolutePath`**: the lexical path check used by `writeAll`; throws `E_PATH`.
+- **`fsx-safe.mjs`**: `linkInfo(root, rel) -> { link, real, inside, at, last }`, `sameFile(root, relA, relB)`, `refuseLinksInProma(root, rel)`, `safeTarget(root, rel, abs, isDelete)`. **`fsx-backup.mjs`**: `BACKUP_ROOT`, `GITIGNORE_LINE`, `ignoresBackups(text)`, `stamp(date)`, `createBackupDir`, `backupItems`.
 ```js
-const r = writeAll(root, [{ path: 'proma/TODO.md', content: views.todo }, { path: 'proma/PROGRESS.md', content: views.progress }], { backup: true });
+const r = writeAll(root, [{ path: 'proma/TODO.md', content: views.todo, backup: true }, { path: 'proma/PROGRESS.md', content: views.progress }]);
 r.written;   // ['proma/PROGRESS.md', 'proma/TODO.md']
+r.backupDir; // 'proma/.backup/20261202-130509' (null when TODO.md did not exist)
 writeAll(root, [{ path: '../x', content: '' }]);   // throws E_PATH
 ```
+
+## guard.mjs (protocol skew, §21)
+
+**`assertWritable(model, tool = TOOL)`** throws `PromaError` `E_SKEW` when STATE's `protocol:` is not `MAJOR.MINOR`, is another MAJOR or a newer MINOR than the tool, or the vendored `proma/PROTOCOL.md` marker is (an older MINOR, a missing `protocol:` key and an unparseable marker pass; `check` reports those). Used by `tick`, `render` (not `--check`), `finalize-ids`, `upgrade`, `uninstall` (not `--purge`) and `init --force`. Also exports `TOOL`, `skewError(what, version, tool)` and `protocolProblem(model, tool)`.
+
+## install-record.mjs, json-scan.mjs, precommit.mjs
+
+- **`proma/.install.json`** (`install-record.mjs`: `parseInstallRecord`, `serializeInstallRecord`, `mergeRecord(prior, added, gemini)`, `wasAdded(record, token)`) records what `init` ADDED to files the user may own: `{ gemini?, imports?: ['CLAUDE.md', ...], gitattributes?: true, gitignore?: true }`. `uninstall` undoes only those; the `.gitattributes` and `.gitignore` lines stay until `--purge`.
+- **`lossyReasons(rawJson) -> string[]`** (`json-scan.mjs`): numbers JSON would respell (`1.0`, `1e3`, `-0`, above 2^53) and duplicate keys. The Gemini merge refuses to rewrite a file when this is not empty.
+- **`HOOK_CONTENT`, `LEGACY_HOOK_CONTENT`, `isInstalledHook`** (`precommit.mjs`): the pre-commit hook (`proma` on PATH, then `node_modules/.bin/proma`, then `npx --no-install proma-cli@<version>`, else a warning and exit 0; it never installs).
+
+## tick.mjs notes
+
+`planTick(model, today, { force, agent, logAgent, specDir })`: `agent` (from `--agent` / `PROMA_AGENT`) is written to `last_agent` and the LOG lines; without it `last_agent` is kept and LOG lines use `logAgent` (default `proma-cli/unknown`; the command passes `proma-cli/<version>`). Throws `E_SKEW` (guard) and `E_UNREADABLE` (a needed file exists but cannot be read; unreadable views are skipped with a note). A terminal record that cannot be archived (malformed) stays in place with a warning naming its ID; one already stored identically in `archive/` is only dropped from its live file (a half-finished tick can be re-run). The summary is passed through `cleanLine` (controls and bidi stripped, the next-task title capped at 80).
 
 ---
 
 ## Module map and sizes
 
-`spec` (constants) <- `clock`, `text`, `redact`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `ext-pattern`, `project`, `log` <- `render`, `hook`. `git`, `fsx`, `errors` stand alone. `cli/proma.mjs` is a `--help`/`--version` stub; commands are wired later on top of these modules. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").
+`spec` (constants) <- `clock`, `text`, `redact`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `ext-pattern`, `project`, `log` <- `render`, `hook`. `git`, `fsx` (+ `fsx-safe`, `fsx-backup`), `errors` stand alone; `guard` reads the model; `tick`, `init`, `upgrade`, `uninstall`, `inject`, `gemini-settings` (+ `install-record`, `json-scan`, `precommit`) build change sets for `writeAll`; `finalize` plans ID rewrites. `cli/proma.mjs` dispatches to `cli/commands/<name>.mjs`. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").

@@ -82,7 +82,7 @@ test('upgrade recreates a missing PROTOCOL.md and AGENTS.md', async () => {
   } finally { cleanup(); }
 });
 
-test('upgrade replaces a v1 block in AGENTS.md in place (with .bak) and reports hand edits', async () => {
+test('upgrade replaces a v1 block in AGENTS.md in place (original under proma/.backup/) and reports hand edits', async () => {
   const { dir, cleanup } = await fresh();
   try {
     const v1 = readFileSync(fixture('v1-clean', 'CLAUDE.md'), 'utf8');
@@ -91,7 +91,10 @@ test('upgrade replaces a v1 block in AGENTS.md in place (with .bak) and reports 
     assert.equal(r.code, 0, r.err);
     assert.ok(read(dir, 'AGENTS.md').includes('<!-- PROMA:START v2 -->'));
     assert.ok(read(dir, 'AGENTS.md').includes('## Notes for humans'));
-    assert.equal(read(dir, 'AGENTS.md.bak'), v1);
+    const names = readdirSync(join(dir, 'proma', '.backup'));
+    assert.equal(names.length, 1);
+    assert.equal(read(dir, `proma/.backup/${names[0]}/AGENTS.md`), v1);
+    assert.equal(existsSync(join(dir, 'AGENTS.md.bak')), false);
     const edited = `${BLOCK.replace('Every session', 'Each session')}\n`;
     writeTree(dir, { 'AGENTS.md': edited });
     const r2 = await call(upgrade, [], dir);

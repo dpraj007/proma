@@ -7,20 +7,25 @@ import { fileURLToPath } from 'node:url';
 import { addDays, daysBetween, isValidDate, monthOf } from './clock.mjs';
 import { PromaError } from './errors.mjs';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.mjs';
+import { assertWritable } from './guard.mjs';
 import { appendLogLines, newestMentionDate } from './log.mjs';
 import { renderViews } from './render.mjs';
 import {
   appendRecord, emptyDoc, hasAnswer, parseRecords, recordText, removeField, removeRecord, serialize, setField,
 } from './records.mjs';
 import {
-  ENUMS, PATHS, PROTOCOL_VERSION, STATE_KEYS, THRESHOLDS, compareIds, isTerminal, parseId, parseLogLine, versionSkew,
+  ENUMS, PATHS, STATE_KEYS, THRESHOLDS, compareIds, isTerminal, parseId, parseLogLine,
 } from './spec.mjs';
 import { parseState, setFlags, setHandoff } from './state.mjs';
-import { newText, serializeText } from './text.mjs';
+import { cleanLine, newText, serializeText } from './text.mjs';
 
 const SPEC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'spec');
 const DEFAULT_AGENT = 'proma-cli/unknown';
 const RECORD_FILES = [['roadmap', PATHS.roadmap, 'epic'], ['backlog', PATHS.backlog, 'task'], ['inbox', PATHS.inbox, 'in']];
+/** Files the tick cannot work without: if one exists but cannot be read, the tick stops. */
+const NEEDED = [PATHS.state, PATHS.roadmap, PATHS.backlog, PATHS.inbox, PATHS.log];
+/** Longest task title printed in the summary (record text is untrusted terminal output). */
+const TITLE_MAX = 80;
 const ev = (subject, event, text) => ({ subject, event, text });
 const names = (records) => records.map((r) => r.id);
 const splitList = (value) => (value ?? 'none').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
@@ -33,6 +38,14 @@ export function findRoot(start) {
     if (isProject(dir)) return dir;
     if (dir === parse(dir).root) return null;
   }
+}
+
+/** A needed file that exists but cannot be read must stop the tick: recreating it would overwrite it. */
+function refuseUnreadable(model) {
+  const bad = model.unreadable.filter((u) => NEEDED.includes(u.path));
+  if (bad.length === 0) return;
+  const list = bad.map((u) => `${u.path} (${u.message})`).join('; ');
+  throw new PromaError('E_UNREADABLE', `cannot read ${list}. Fix or remove it first; nothing was changed.`);
 }
 
 /** True when `last_tick` is missing, invalid or before `today` (§9). */
@@ -76,11 +89,12 @@ function templateFor(path, specDir, fill) {
   return filled;
 }
 
-function bootstrap(model, today, agent, specDir) {
+function bootstrap(model, today, { agent, setAgent }, specDir) {
   const project = model.state?.frontmatter.values.project ?? basename(model.root);
   const fill = (t) => t.replaceAll('{{PROJECT_NAME}}', project).replaceAll('{{PROJECT_DESC}}', 'none')
     .replaceAll('{{DATE}}', today).replaceAll('{{AGENT}}', agent);
-  const missing = model.missing.filter((m) => m.role === 'core' && m.path !== PATHS.agents).map((m) => m.path);
+  const unreadable = new Map(model.unreadable.map((u) => [u.path, u.message]));
+  const missing = model.missing.filter((m) => m.role === 'core' && m.path !== PATHS.agents && !unreadable.has(m.path)).map((m) => m.path);
   const made = new Map(missing.map((p) => [p, templateFor(p, specDir, fill)]).filter(([, t]) => t !== null));
   const text = (path) => (model.files.get(path)?.text ?? made.get(path) ?? '');
   const docOf = (path) => (model.files.has(path) || made.has(path) ? parseRecords(text(path)) : emptyDoc());
@@ -90,7 +104,8 @@ function bootstrap(model, today, agent, specDir) {
   const stateText = model.files.has(PATHS.state) ? text(PATHS.state)
     : setHandoff(text(PATHS.state), { next: 'run proma check and review the recreated files' });
   const archive = new Map(model.archive.map((a) => [a.file, a.doc]));
-  return { model, today, agent, docs, archive, extra, stateText, logText: text(PATHS.log), events, flags: [], notes: [], moved: [] };
+  const notes = [...unreadable].filter(([path]) => !NEEDED.includes(path)).map(([path, why]) => `${path} is unreadable (${why}); left alone, not recreated`);
+  return { model, today, agent, setAgent, unreadable, docs, archive, extra, stateText, logText: text(PATHS.log), events, flags: [], notes, moved: [] };
 }
 
 // ---- steps 1-3: answers, clean references, resolve --------------------------
@@ -129,25 +144,44 @@ function resolveAnswered(ctx) {
 }
 
 // ---- step 4: archive ---------------------------------------------------------
-function archiveTerminal(ctx) {
+const archivedTexts = (archive) => new Map([...archive.values()].flatMap((d) => d.records.map((r) => [r.id, recordText(d, r)])));
+
+function dueRecords(ctx) {
   const cutoff = addDays(ctx.today, -THRESHOLDS.archiveAfterDays);
-  const archived = new Set([...ctx.archive.values()].flatMap((d) => names(d.records)));
-  const due = RECORD_FILES.flatMap(([key, , type]) => ctx.docs[key].records
+  return RECORD_FILES.flatMap(([key, , type]) => ctx.docs[key].records
     .filter((r) => isTerminal(type, r.values.status) && isValidDate(r.values.closed) && r.values.closed <= cutoff)
-    .map((rec) => ({ key, rec, closed: rec.values.closed })));
-  const clash = (m) => archived.has(m.rec.id) || due.filter((x) => x.rec.id === m.rec.id).length > 1;
-  const skipped = due.filter(clash);
-  const moves = due.filter((m) => !clash(m))
-    .sort((a, b) => byText(a.closed, b.closed) || compareIds(a.rec.id, b.rec.id));
-  const archive = moves.reduce((map, m) => {
-    const path = `${PATHS.archive}/${monthOf(m.closed)}.md`;
-    const doc = map.get(path) ?? parseRecords(`# Archive — ${monthOf(m.closed)}\n`);
-    return new Map(map).set(path, appendRecord(doc, recordText(ctx.docs[m.key], m.rec)));
-  }, ctx.archive);
-  const docs = Object.fromEntries(RECORD_FILES.map(([key]) => [key, moves.filter((m) => m.key === key)
+    .map((rec) => ({ key, rec, closed: rec.values.closed, text: recordText(ctx.docs[key], rec) })));
+}
+
+/** Append one record to its month file; a malformed record is reported, never thrown. */
+function addToArchive(acc, m) {
+  const path = `${PATHS.archive}/${monthOf(m.closed)}.md`;
+  const doc = acc.map.get(path) ?? parseRecords(`# Archive — ${monthOf(m.closed)}
+`);
+  try {
+    return { ...acc, map: new Map(acc.map).set(path, appendRecord(doc, m.text)), ok: [...acc.ok, m] };
+  } catch (err) {
+    if (!(err instanceof PromaError) || err.code !== 'E_BAD_RECORD') throw err;
+    const why = err.details.errors?.[0]?.message ?? 'bad record';
+    return { ...acc, bad: [...acc.bad, `${m.rec.id} is terminal but malformed (${why}); left in place, fix it by hand`] };
+  }
+}
+
+function archiveTerminal(ctx) {
+  const stored = archivedTexts(ctx.archive);
+  const due = dueRecords(ctx);
+  const repeated = (m) => due.filter((x) => x.rec.id === m.rec.id).length > 1;
+  // An identical copy already in archive/ means an earlier tick stopped half way: drop only the live copy.
+  const settled = (m) => !repeated(m) && stored.get(m.rec.id) === m.text;
+  const clash = (m) => repeated(m) || (stored.has(m.rec.id) && !settled(m));
+  const order = (a, b) => byText(a.closed, b.closed) || compareIds(a.rec.id, b.rec.id);
+  const moves = due.filter((m) => !clash(m)).sort(order);
+  const done = moves.reduce((acc, m) => (settled(m) ? { ...acc, ok: [...acc.ok, m] } : addToArchive(acc, m)),
+    { map: ctx.archive, ok: [], bad: [] });
+  const docs = Object.fromEntries(RECORD_FILES.map(([key]) => [key, done.ok.filter((m) => m.key === key)
     .map((m) => m.rec).sort((a, b) => b.line - a.line).reduce((d, r) => removeRecord(d, r), ctx.docs[key])]));
-  const notes = skipped.map((m) => `${m.rec.id} is terminal but already in archive/; left in place (duplicate ID)`);
-  return { ...withDocs(ctx, docs), archive, moved: moves.map((m) => m.rec.id), notes: [...ctx.notes, ...notes] };
+  const notes = [...due.filter(clash).map((m) => `${m.rec.id} is terminal but already in archive/; left in place (duplicate ID)`), ...done.bad];
+  return { ...withDocs(ctx, docs), archive: done.map, moved: done.ok.map((m) => m.rec.id), notes: [...ctx.notes, ...notes] };
 }
 
 // ---- steps 5-6: flags -------------------------------------------------------
@@ -247,7 +281,9 @@ function finish(ctx) {
   const base = parseFrontmatter(ctx.stateText).values;
   const ticks = Number.parseInt(base.tick_count, 10);
   const stateText = updateFrontmatter(setFlags(ctx.stateText, ctx.flags), {
-    last_tick: ctx.today, tick_count: Number.isInteger(ticks) && ticks >= 0 ? ticks + 1 : 1, last_agent: ctx.agent,
+    last_tick: ctx.today,
+    tick_count: Number.isInteger(ticks) && ticks >= 0 ? ticks + 1 : 1,
+    ...(ctx.setAgent ? { last_agent: ctx.agent } : {}),
   });
   const tick = ev('-', 'tick', `archived ${counts.archived}, flagged ${counts.flagged}, healed ${counts.healed}`);
   const entries = [...ctx.events, tick].map((e) => ({ date: ctx.today, agent: ctx.agent, ...e }));
@@ -268,6 +304,7 @@ function collectChanges(ctx, views) {
     ...ctx.extra,
   ];
   return texts.flatMap(([path, text]) => {
+    if (ctx.unreadable.has(path)) return [];
     const old = files.get(path);
     if (old ? old.text === text : text === '') return [];
     return [{ path, content: serializeText(old ? { ...old, text } : newText(text)) }];
@@ -286,8 +323,8 @@ function summarize(ctx) {
     ...list('resolved', named('resolved')), ...list('unblocked', named('unblocked')),
     ...list('red', tagged('red')), ...list('yellow', tagged('yellow')), ...list('healed', healed),
     ...ctx.notes.map((n) => `warning: ${n}`),
-    `next task: ${next ? `${next.id} (${next.values.priority}) ${next.title}` : 'none pickable'}`,
-  ].join('\n');
+    `next task: ${next ? `${next.id} (${next.values.priority}) ${cleanLine(next.title, TITLE_MAX)}` : 'none pickable'}`,
+  ].map((line) => cleanLine(line)).join('\n');
 }
 
 /**
@@ -296,19 +333,20 @@ function summarize(ctx) {
  * `due` is false, and nothing changes, when last_tick is today or later unless `force`.
  * @param {object} model loadProject() result
  * @param {string} today YYYY-MM-DD
- * @param {{ force?: boolean, agent?: string, specDir?: string }} [opts]
+ * @param {{ force?: boolean, agent?: string, logAgent?: string, specDir?: string }} [opts]
+ *   `agent` (from --agent or PROMA_AGENT) is written to `last_agent` and the LOG lines; without it
+ *   `last_agent` is kept and LOG lines use `logAgent`.
  */
-export function planTick(model, today, { force = false, agent = DEFAULT_AGENT, specDir = SPEC_DIR } = {}) {
+export function planTick(model, today, { force = false, agent, logAgent = DEFAULT_AGENT, specDir = SPEC_DIR } = {}) {
   const due = isDue(model, today);
   if (!due && !force) {
     const last = model.state?.frontmatter.values.last_tick;
     return { due: false, changes: [], summary: `tick not due (last_tick ${last}, today ${today})`, counts: null };
   }
-  const protocol = model.state?.frontmatter.values.protocol;
-  if (protocol !== undefined && versionSkew(protocol, PROTOCOL_VERSION) === 'major') {
-    throw new PromaError('E_SKEW', `project protocol ${protocol} is a different major version than this tool (${PROTOCOL_VERSION}); not writing`);
-  }
+  assertWritable(model);
+  refuseUnreadable(model);
   const steps = [applyAnswers, cleanReferences, resolveAnswered, archiveTerminal, flagInbox, flagTasks, healBlocked, healState, reportDuplicates, finish];
-  const ctx = steps.reduce((c, step) => step(c), bootstrap(model, today, agent, specDir));
+  const who = { agent: agent ?? logAgent, setAgent: agent !== undefined };
+  const ctx = steps.reduce((c, step) => step(c), bootstrap(model, today, who, specDir));
   return { due, changes: collectChanges(ctx, renderFinal(ctx)), summary: summarize(ctx), counts: ctx.counts };
 }

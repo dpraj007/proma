@@ -1,21 +1,24 @@
 // Safe file writes for every command that changes a project (plan: "Write safety").
 // All contents are computed in memory by the caller; writeAll validates every
-// path, writes temp files next to the targets, optionally backs originals up,
-// then renames the temp files over the originals.
+// path, writes temp files next to the targets, backs the originals up into
+// proma/.backup/<stamp>/ (fsx-backup.mjs), then renames the temp files over them.
 import {
-  writeFileSync, renameSync, copyFileSync, unlinkSync, mkdirSync, existsSync, statSync,
+  writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync, readFileSync,
 } from 'node:fs';
 import { resolve, relative, dirname, basename, isAbsolute, join, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { PromaError } from './errors.mjs';
+import { BACKUP_ROOT, backupItems } from './fsx-backup.mjs';
+import { safeTarget } from './fsx-safe.mjs';
+import { decodeText } from './text.mjs';
 
 const toPosix = (p) => p.split(sep).join('/');
 
 /**
  * Resolve `path` (relative to `rootDir`, or absolute) and verify it stays
  * inside `rootDir`. Returns the absolute path; throws PromaError E_PATH for
- * traversal, empty paths, NUL bytes, or the root itself.
- * (Symlinks are not resolved.)
+ * traversal, empty paths, NUL bytes, or the root itself. The check is lexical;
+ * writeAll adds the symlink checks of fsx-safe.mjs on top.
  */
 export function resolveInside(rootDir, path) {
   const root = resolve(rootDir);
@@ -37,11 +40,25 @@ function plan(rootDir, files) {
     if (!f || (typeof f.content !== 'string' && f.content !== null)) {
       throw new PromaError('E_ARGS', `content of ${f && f.path} must be a string or null`, { path: f && f.path });
     }
-    const abs = resolveInside(rootDir, f.path);
+    const lexical = resolveInside(rootDir, f.path);
+    const rel = toPosix(relative(resolve(rootDir), lexical));
+    const abs = safeTarget(rootDir, rel, lexical, f.content === null);
     if (seen.has(abs)) throw new PromaError('E_PATH', `duplicate target: ${f.path}`, { path: f.path });
     seen.add(abs);
-    return { abs, rel: toPosix(relative(resolve(rootDir), abs)), content: f.content };
-  }).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+    return { abs, rel, content: f.content, backup: f.backup === true };
+  }).map((it) => ({ ...it, rank: commitRank(it) }))
+    .sort((a, b) => a.rank - b.rank || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+}
+
+// Commit order (partial failure must never lose data). New files and archive/
+// files go first so a record is stored before it leaves its live file; deletions
+// come after every replacement; STATE.md is last, the commit marker (a failed
+// run never bumps last_tick, so the operation can simply be re-run).
+const STATE_REL = 'proma/STATE.md';
+function commitRank(it) {
+  if (it.rel === STATE_REL) return 3;
+  if (it.content === null) return 2;
+  return !existsSync(it.abs) || it.rel.startsWith('proma/archive/') ? 0 : 1;
 }
 
 function cleanup(temps) {
@@ -73,35 +90,24 @@ function stage(items) {
   return temps;
 }
 
-function backupAll(items, temps) {
-  const backups = [];
-  for (const it of items) {
-    if (!existsSync(it.abs) || !statSync(it.abs).isFile()) continue;
-    try {
-      copyFileSync(it.abs, `${it.abs}.bak`);
-      backups.push(`${it.rel}.bak`);
-    } catch (cause) {
-      cleanup(temps);
-      throw fail(`cannot back up ${it.rel}: ${cause.message}`, { changed: [], failed: it.rel, backups }, cause);
-    }
-  }
-  return backups;
-}
-
 /**
  * Write (or delete) a set of files.
  * @param {string} rootDir
- * @param {{path: string, content: string|null}[]} files  content null deletes the file
- * @param {{backup?: boolean}} [options]  backup copies each existing original to `<file>.bak` first
- * @returns {{written: string[], created: string[], backedUp: string[], removed: string[]}} root-relative POSIX paths
+ * @param {{path: string, content: string|null, backup?: boolean}[]} files  content null deletes the file;
+ *   `backup: true` copies the existing original into the backup directory first
+ * @param {{backup?: boolean, now?: Date, forceEol?: boolean}} [options]  `backup` backs up every existing target;
+ *   `forceEol` allows rewriting a file whose line endings are mixed (otherwise E_MIXED_EOL, nothing written)
+ * @returns {{written: string[], created: string[], backedUp: string[], removed: string[], backupDir: string|null}}
+ *   root-relative POSIX paths; `backedUp` lists the copies inside `backupDir` (proma/.backup/<stamp>/)
  * @throws PromaError E_PATH (unsafe path, nothing written), E_ARGS, or E_WRITE with
  *   details { changed: string[], failed: string, backups: string[] }; temp files are always removed.
  */
-export function writeAll(rootDir, files, { backup = false } = {}) {
+export function writeAll(rootDir, files, { backup = false, now = new Date(), forceEol = false } = {}) {
   const items = plan(rootDir, files);
-  const created = items.filter((i) => i.content !== null && !existsSync(i.abs)).map((i) => i.rel);
+  if (!forceEol) refuseMixedEol(items);
+  const created = items.filter((i) => i.content !== null && !existsSync(i.abs)).map((i) => i.rel).sort();
   const temps = stage(items);
-  const backedUp = backup ? backupAll(items, temps) : [];
+  const saved = backupOriginals(rootDir, items, backup, now, temps);
   const changed = [];
   const removed = [];
   for (const it of items) {
@@ -115,14 +121,38 @@ export function writeAll(rootDir, files, { backup = false } = {}) {
       changed.push(it.rel);
     } catch (cause) {
       cleanup(temps);
-      throw fail(`cannot replace ${it.rel}: ${cause.message}. Changed: ${changed.join(', ') || 'none'}. Backups: ${backedUp.join(', ') || 'none'}`,
-        { changed: [...changed], failed: it.rel, backups: backedUp }, cause);
+      throw fail(`cannot replace ${it.rel}: ${cause.message}. Changed: ${changed.join(', ') || 'none'}. Backups: ${saved.dir ?? 'none'}`,
+        { changed: [...changed], failed: it.rel, backups: saved.files, backupDir: saved.dir }, cause);
     }
   }
   return {
-    written: items.filter((i) => i.content !== null).map((i) => i.rel),
+    written: items.filter((i) => i.content !== null).map((i) => i.rel).sort(),
     created,
-    backedUp,
-    removed,
+    backedUp: saved.files,
+    removed: removed.sort(),
+    backupDir: saved.dir,
   };
+}
+
+/** Existing files that would be rewritten although their line endings are mixed (the minority style is lost). */
+function refuseMixedEol(items) {
+  const mixed = items.filter((it) => {
+    if (it.content === null) return false;
+    try {
+      return decodeText(readFileSync(it.abs)).mixed;
+    } catch {
+      return false;
+    }
+  }).map((it) => it.rel);
+  if (mixed.length === 0) return;
+  throw new PromaError('E_MIXED_EOL', `${mixed.join(', ')} ${mixed.length === 1 ? 'has' : 'have'} mixed line endings (CRLF and LF), and rewriting would normalize every line to the dominant style. Nothing was changed. Fix the line endings by hand, or re-run with --force-eol to allow the normalization.`, { paths: mixed });
+}
+
+function backupOriginals(rootDir, items, all, now, temps) {
+  try {
+    return backupItems(resolve(rootDir), items, all, now);
+  } catch (cause) {
+    cleanup(temps);
+    throw fail(`cannot back up the originals: ${cause.message}`, { changed: [], failed: BACKUP_ROOT, backups: [] }, cause);
+  }
 }

@@ -31,6 +31,12 @@ function snapshot(dir, rel = '') {
 }
 
 const read = (dir, rel) => readFileSync(join(dir, ...rel.split('/')), 'utf8');
+/** The only backup directory under proma/.backup/ (root-relative POSIX path). */
+const backupDir = (dir) => {
+  const names = readdirSync(join(dir, 'proma', '.backup'));
+  assert.equal(names.length, 1, `one backup dir, got ${names}`);
+  return `proma/.backup/${names[0]}`;
+};
 
 test('module contract', () => {
   assert.equal(init.name, 'init');
@@ -46,7 +52,7 @@ test('empty repo: scaffolds proma/, AGENTS.md and .gitattributes and lists every
     assert.equal(r.code, 0, r.err);
     const files = Object.keys(snapshot(dir)).sort();
     assert.deepEqual(files, [
-      '.gitattributes', 'AGENTS.md', 'proma/BACKLOG.md', 'proma/EXTENSIONS.md', 'proma/INBOX.md', 'proma/LOG.md',
+      '.gitattributes', '.gitignore', 'AGENTS.md', 'proma/.install.json', 'proma/BACKLOG.md', 'proma/EXTENSIONS.md', 'proma/INBOX.md', 'proma/LOG.md',
       'proma/PROGRESS.md', 'proma/PROTOCOL.md', 'proma/ROADMAP.md', 'proma/STATE.md', 'proma/TODO.md',
     ].sort());
     assert.equal(read(dir, 'proma/PROTOCOL.md'), readFileSync(PROTOCOL_PATH, 'utf8').replace(/\r\n/g, '\n'));
@@ -113,7 +119,7 @@ test('a fresh init passes `proma check` with no findings', async () => {
   } finally { cleanup(); }
 });
 
-test('refuses when proma/STATE.md exists, and --force re-scaffolds with .bak copies', async () => {
+test('refuses when proma/STATE.md exists, and --force re-scaffolds with copies in proma/.backup/', async () => {
   const { dir, cleanup } = tempDir();
   try {
     await run(['A'], dir);
@@ -126,7 +132,8 @@ test('refuses when proma/STATE.md exists, and --force re-scaffolds with .bak cop
     const forced = await run(['B', '--force'], dir);
     assert.equal(forced.code, 0, forced.err);
     assert.match(read(dir, 'proma/STATE.md'), /project: B\n/);
-    assert.match(read(dir, 'proma/STATE.md.bak'), /project: A\n/);
+    assert.match(read(dir, `${backupDir(dir)}/proma/STATE.md`), /project: A\n/);
+    assert.equal(existsSync(join(dir, 'proma', 'STATE.md.bak')), false);
   } finally { cleanup(); }
 });
 
@@ -177,19 +184,20 @@ test('CLAUDE.md with prose and a v1 block: block becomes @AGENTS.md, prose kept'
     assert.equal(out.match(/@AGENTS\.md/g).length, 1);
     assert.ok(out.includes('## Build and test') && out.includes('## Notes for humans'));
     assert.ok(!out.includes('PROMA:'));
-    assert.equal(read(dir, 'CLAUDE.md.bak'), v1);
+    assert.equal(read(dir, `${backupDir(dir)}/CLAUDE.md`), v1);
   } finally { cleanup(); }
 });
 
-test('existing AGENTS.md: block inserted after the H1 and a .bak made', async () => {
+test('existing AGENTS.md: block inserted after the H1 and the original saved under proma/.backup/', async () => {
   const { dir, cleanup } = tempDir();
   try {
     writeTree(dir, { 'AGENTS.md': '# Repo\n\nBuild with make.\n' });
     const r = await run([], dir);
     assert.equal(r.code, 0, r.err);
     assert.equal(read(dir, 'AGENTS.md'), `# Repo\n\n${BLOCK}\n\nBuild with make.\n`);
-    assert.equal(read(dir, 'AGENTS.md.bak'), '# Repo\n\nBuild with make.\n');
-    assert.match(r.out, /AGENTS\.md\.bak/);
+    assert.equal(read(dir, `${backupDir(dir)}/AGENTS.md`), '# Repo\n\nBuild with make.\n');
+    assert.match(r.out, /proma\/\.backup\/\d{8}-\d{6}/);
+    assert.equal(existsSync(join(dir, 'AGENTS.md.bak')), false);
   } finally { cleanup(); }
 });
 
@@ -265,7 +273,7 @@ test('Gemini settings: --gemini creates them, an existing .gemini/ merges them',
     const settings = JSON.parse(read(b.dir, '.gemini/settings.json'));
     assert.deepEqual(settings.context.fileName, ['GEMINI.md', 'AGENTS.md']);
     assert.equal(settings.theme, 'dark');
-    assert.ok(existsSync(join(b.dir, '.gemini', 'settings.json.bak')));
+    assert.ok(existsSync(join(b.dir, ...backupDir(b.dir).split('/'), '.gemini', 'settings.json')));
   } finally { b.cleanup(); }
 });
 
@@ -297,7 +305,7 @@ test('--pre-commit installs a hook only when none exists, otherwise prints the s
     mkdirSync(join(a.dir, '.git'));
     const r = await run(['--pre-commit'], a.dir);
     assert.equal(r.code, 0, r.err);
-    assert.match(read(a.dir, '.git/hooks/pre-commit'), /npx -y proma-cli check/);
+    assert.match(read(a.dir, '.git/hooks/pre-commit'), /command -v proma/);
     assert.match(r.out, /\.git\/hooks\/pre-commit/);
   } finally { a.cleanup(); }
   const b = tempDir();
@@ -305,13 +313,13 @@ test('--pre-commit installs a hook only when none exists, otherwise prints the s
     writeTree(b.dir, { '.git/hooks/pre-commit': '#!/bin/sh\necho mine\n' });
     const r = await run(['--pre-commit'], b.dir);
     assert.equal(read(b.dir, '.git/hooks/pre-commit'), '#!/bin/sh\necho mine\n');
-    assert.match(r.out, /npx -y proma-cli check/);
+    assert.match(r.out, /proma check/);
   } finally { b.cleanup(); }
   const c = tempDir();
   try {
     const r = await run(['--pre-commit'], c.dir);
     assert.equal(existsSync(join(c.dir, '.git')), false);
-    assert.match(r.out, /npx -y proma-cli check/);
+    assert.match(r.out, /proma check/);
   } finally { c.cleanup(); }
 });
 

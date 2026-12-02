@@ -27,6 +27,21 @@ export function decodeText(input) {
   return { text: normalizeEol(raw), eol, bom, mixed: crlf > 0 && lf > 0 };
 }
 
+// Code point ranges that must never reach a terminal: C0/C1 controls (ESC starts escape
+// sequences), zero-width characters, line/paragraph separators and bidi overrides.
+const UNSAFE_RANGES = [[0x00, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2066, 0x2069], [0xfeff, 0xfeff]];
+const UNSAFE_RE = new RegExp(`[${UNSAFE_RANGES.map(([lo, hi]) => String.fromCodePoint(lo) + '-' + String.fromCodePoint(hi)).join('')}]`, 'g');
+
+/**
+ * Make untrusted text safe to print on one terminal line: control, zero-width and
+ * bidi characters become spaces, whitespace runs collapse, and the result is cut to
+ * `max` characters (ending in an ellipsis when it was cut).
+ */
+export function cleanLine(value, max = Infinity) {
+  const chars = [...String(value).replace(UNSAFE_RE, ' ').replace(/\s+/g, ' ').trim()];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : chars.join('');
+}
+
 /** Wrap in-memory text as a new file: LF, no BOM. */
 export function newText(text) {
   return { text: normalizeEol(text), eol: '\n', bom: false, mixed: false };

@@ -1,12 +1,16 @@
 // .gemini/settings.json merge (plan decision D2). Gemini CLI loads only the
 // files named in `context.fileName`; naming just AGENTS.md would stop an
 // existing GEMINI.md from loading, so ProMa keeps both. The merge never
-// overwrites a file it cannot fully parse (JSONC), and `unmergeGemini` undoes
+// overwrites a file it cannot fully parse (JSONC) or could not write back without
+// changing other data (big integers, 1.0, duplicate keys), and `unmergeGemini` undoes
 // exactly what was added, using a small install record.
-import { serializeText, normalizeEol } from './text.mjs';
+import { serializeText } from './text.mjs';
+import { lossyReasons } from './json-scan.mjs';
+import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord } from './install-record.mjs';
+
+export { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord };
 
 export const SETTINGS_PATH = '.gemini/settings.json';
-export const INSTALL_RECORD_PATH = 'proma/.install.json';
 export const GEMINI_ENTRIES = Object.freeze(['AGENTS.md', 'GEMINI.md']);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -19,7 +23,10 @@ const invalid = (message) => ({ status: 'invalid', content: null, message });
 function parseObject(file) {
   try {
     const value = JSON.parse(file.text);
-    return isObject(value) ? { value } : { error: 'the top level is not a JSON object' };
+    if (!isObject(value)) return { error: 'the top level is not a JSON object' };
+    const lossy = lossyReasons(file.text);
+    if (lossy.length > 0) return { error: `rewriting it would change data ProMa does not touch (${lossy.join('; ')})` };
+    return { value };
   } catch (err) {
     return { error: `it is not strict JSON (${err.message}); comments and trailing commas are not supported here` };
   }
@@ -113,22 +120,4 @@ export function unmergeGemini(file, record) {
   if (Object.keys(context).length === 0 && !(exact && record.hadContext)) delete next.context;
   if (Object.keys(next).length === 0 && record?.createdFile) return { status: 'delete', content: null };
   return { status: 'update', content: render(file, next) };
-}
-
-// --- install record (proma/.install.json) -------------------------------------
-
-/** Parse the record; anything unusable yields {}. */
-export function parseInstallRecord(text) {
-  if (typeof text !== 'string') return {};
-  try {
-    const value = JSON.parse(normalizeEol(text));
-    return isObject(value) ? value : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Serialize a record (stable, LF, trailing newline). */
-export function serializeInstallRecord(record) {
-  return `${JSON.stringify(record, null, 2)}\n`;
 }
