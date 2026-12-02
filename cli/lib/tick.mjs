@@ -129,25 +129,44 @@ function resolveAnswered(ctx) {
 }
 
 // ---- step 4: archive ---------------------------------------------------------
-function archiveTerminal(ctx) {
+const archivedTexts = (archive) => new Map([...archive.values()].flatMap((d) => d.records.map((r) => [r.id, recordText(d, r)])));
+
+function dueRecords(ctx) {
   const cutoff = addDays(ctx.today, -THRESHOLDS.archiveAfterDays);
-  const archived = new Set([...ctx.archive.values()].flatMap((d) => names(d.records)));
-  const due = RECORD_FILES.flatMap(([key, , type]) => ctx.docs[key].records
+  return RECORD_FILES.flatMap(([key, , type]) => ctx.docs[key].records
     .filter((r) => isTerminal(type, r.values.status) && isValidDate(r.values.closed) && r.values.closed <= cutoff)
-    .map((rec) => ({ key, rec, closed: rec.values.closed })));
-  const clash = (m) => archived.has(m.rec.id) || due.filter((x) => x.rec.id === m.rec.id).length > 1;
-  const skipped = due.filter(clash);
-  const moves = due.filter((m) => !clash(m))
-    .sort((a, b) => byText(a.closed, b.closed) || compareIds(a.rec.id, b.rec.id));
-  const archive = moves.reduce((map, m) => {
-    const path = `${PATHS.archive}/${monthOf(m.closed)}.md`;
-    const doc = map.get(path) ?? parseRecords(`# Archive — ${monthOf(m.closed)}\n`);
-    return new Map(map).set(path, appendRecord(doc, recordText(ctx.docs[m.key], m.rec)));
-  }, ctx.archive);
-  const docs = Object.fromEntries(RECORD_FILES.map(([key]) => [key, moves.filter((m) => m.key === key)
+    .map((rec) => ({ key, rec, closed: rec.values.closed, text: recordText(ctx.docs[key], rec) })));
+}
+
+/** Append one record to its month file; a malformed record is reported, never thrown. */
+function addToArchive(acc, m) {
+  const path = `${PATHS.archive}/${monthOf(m.closed)}.md`;
+  const doc = acc.map.get(path) ?? parseRecords(`# Archive — ${monthOf(m.closed)}
+`);
+  try {
+    return { ...acc, map: new Map(acc.map).set(path, appendRecord(doc, m.text)), ok: [...acc.ok, m] };
+  } catch (err) {
+    if (!(err instanceof PromaError) || err.code !== 'E_BAD_RECORD') throw err;
+    const why = err.details.errors?.[0]?.message ?? 'bad record';
+    return { ...acc, bad: [...acc.bad, `${m.rec.id} is terminal but malformed (${why}); left in place, fix it by hand`] };
+  }
+}
+
+function archiveTerminal(ctx) {
+  const stored = archivedTexts(ctx.archive);
+  const due = dueRecords(ctx);
+  const repeated = (m) => due.filter((x) => x.rec.id === m.rec.id).length > 1;
+  // An identical copy already in archive/ means an earlier tick stopped half way: drop only the live copy.
+  const settled = (m) => !repeated(m) && stored.get(m.rec.id) === m.text;
+  const clash = (m) => repeated(m) || (stored.has(m.rec.id) && !settled(m));
+  const order = (a, b) => byText(a.closed, b.closed) || compareIds(a.rec.id, b.rec.id);
+  const moves = due.filter((m) => !clash(m)).sort(order);
+  const done = moves.reduce((acc, m) => (settled(m) ? { ...acc, ok: [...acc.ok, m] } : addToArchive(acc, m)),
+    { map: ctx.archive, ok: [], bad: [] });
+  const docs = Object.fromEntries(RECORD_FILES.map(([key]) => [key, done.ok.filter((m) => m.key === key)
     .map((m) => m.rec).sort((a, b) => b.line - a.line).reduce((d, r) => removeRecord(d, r), ctx.docs[key])]));
-  const notes = skipped.map((m) => `${m.rec.id} is terminal but already in archive/; left in place (duplicate ID)`);
-  return { ...withDocs(ctx, docs), archive, moved: moves.map((m) => m.rec.id), notes: [...ctx.notes, ...notes] };
+  const notes = [...due.filter(clash).map((m) => `${m.rec.id} is terminal but already in archive/; left in place (duplicate ID)`), ...done.bad];
+  return { ...withDocs(ctx, docs), archive: done.map, moved: done.ok.map((m) => m.rec.id), notes: [...ctx.notes, ...notes] };
 }
 
 // ---- steps 5-6: flags -------------------------------------------------------

@@ -41,7 +41,19 @@ function plan(rootDir, files) {
     if (seen.has(abs)) throw new PromaError('E_PATH', `duplicate target: ${f.path}`, { path: f.path });
     seen.add(abs);
     return { abs, rel: toPosix(relative(resolve(rootDir), abs)), content: f.content };
-  }).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+  }).map((it) => ({ ...it, rank: commitRank(it) }))
+    .sort((a, b) => a.rank - b.rank || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+}
+
+// Commit order (partial failure must never lose data). New files and archive/
+// files go first so a record is stored before it leaves its live file; deletions
+// come after every replacement; STATE.md is last, the commit marker (a failed
+// run never bumps last_tick, so the operation can simply be re-run).
+const STATE_REL = 'proma/STATE.md';
+function commitRank(it) {
+  if (it.rel === STATE_REL) return 3;
+  if (it.content === null) return 2;
+  return !existsSync(it.abs) || it.rel.startsWith('proma/archive/') ? 0 : 1;
 }
 
 function cleanup(temps) {
@@ -99,7 +111,7 @@ function backupAll(items, temps) {
  */
 export function writeAll(rootDir, files, { backup = false } = {}) {
   const items = plan(rootDir, files);
-  const created = items.filter((i) => i.content !== null && !existsSync(i.abs)).map((i) => i.rel);
+  const created = items.filter((i) => i.content !== null && !existsSync(i.abs)).map((i) => i.rel).sort();
   const temps = stage(items);
   const backedUp = backup ? backupAll(items, temps) : [];
   const changed = [];
@@ -120,9 +132,9 @@ export function writeAll(rootDir, files, { backup = false } = {}) {
     }
   }
   return {
-    written: items.filter((i) => i.content !== null).map((i) => i.rel),
+    written: items.filter((i) => i.content !== null).map((i) => i.rel).sort(),
     created,
     backedUp,
-    removed,
+    removed: removed.sort(),
   };
 }
