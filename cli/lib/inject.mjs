@@ -156,8 +156,12 @@ export function planImport(file, { create }) {
 
 // --- change sets ---------------------------------------------------------------
 
-/** A change set is { files: [{ path, content }], warnings: string[], notes: string[] }. */
-export const NO_CHANGES = Object.freeze({ files: [], warnings: [], notes: [] });
+/**
+ * A change set is { files: [{ path, content, backup? }], warnings, notes, added }.
+ * `backup: true` asks writeAll to copy the original into proma/.backup/ first;
+ * `added` lists the install-record tokens the change would introduce (install-record.mjs).
+ */
+export const NO_CHANGES = Object.freeze({ files: [], warnings: [], notes: [], added: [] });
 
 /** Concatenate change sets. */
 export function mergeChanges(...sets) {
@@ -165,16 +169,17 @@ export function mergeChanges(...sets) {
     files: sets.flatMap((s) => s.files),
     warnings: sets.flatMap((s) => s.warnings),
     notes: sets.flatMap((s) => s.notes),
+    added: sets.flatMap((s) => s.added ?? []),
   };
 }
 
-/** The `.bak` entry that preserves an existing file before it is modified. */
-export const backupEntry = (path, file) => ({ path: `${path}.bak`, content: serializeText(file) });
+/** A written file entry; an existing original is preserved under proma/.backup/ by writeAll. */
+export const writeEntry = (path, content, existing) => ({ path, content, ...(existing ? { backup: true } : {}) });
 
 const written = (path, file, plan) => ({
-  files: [{ path, content: plan.content }, ...(file ? [backupEntry(path, file)] : [])],
+  ...NO_CHANGES,
+  files: [writeEntry(path, plan.content, file)],
   warnings: plan.warnings,
-  notes: [],
 });
 
 /** Change set for AGENTS.md (see planAgents). */
@@ -182,18 +187,19 @@ export function agentsChanges(file, options) {
   const plan = planAgents(file, options);
   if (plan.action === 'conflict') {
     return {
+      ...NO_CHANGES,
       files: [{ path: `${PATHS.agents}.proma-new`, content: plan.proposed }],
       warnings: plan.warnings,
       notes: [`${PATHS.agents} has a hand-edited ProMa block, so it was not overwritten. Review ${PATHS.agents}.proma-new and replace the block by hand (diff ${PATHS.agents} ${PATHS.agents}.proma-new).`],
     };
   }
-  if (plan.content === null) return { files: [], warnings: plan.warnings, notes: [] };
+  if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings };
   return written(PATHS.agents, file, plan);
 }
 
 /** Change set for an `@AGENTS.md` import file (CLAUDE.md or GEMINI.md). */
 export function importChanges(path, file, create) {
   const plan = planImport(file, { create });
-  if (plan.content === null) return { files: [], warnings: plan.warnings.map((w) => `${path}: ${w}`), notes: [] };
+  if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings.map((w) => `${path}: ${w}`) };
   return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`) };
 }

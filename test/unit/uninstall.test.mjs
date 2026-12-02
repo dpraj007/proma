@@ -28,6 +28,11 @@ function snapshot(dir, rel = '') {
 }
 
 const read = (dir, rel) => readFileSync(join(dir, ...rel.split('/')), 'utf8');
+const backupDir = (dir) => {
+  const names = readdirSync(join(dir, 'proma', '.backup'));
+  assert.equal(names.length, 1, `one backup dir, got ${names}`);
+  return `proma/.backup/${names[0]}`;
+};
 const without = (snap, pred) => Object.fromEntries(Object.entries(snap).filter(([k]) => !pred(k)));
 
 test('module contract', () => {
@@ -45,7 +50,7 @@ test('empty repo round trip: init then uninstall removes every added file but ke
     assert.equal(r.code, 0, r.err);
     const left = Object.keys(snapshot(dir)).sort();
     assert.deepEqual(left, [
-      'proma/BACKLOG.md', 'proma/EXTENSIONS.md', 'proma/INBOX.md', 'proma/LOG.md', 'proma/PROGRESS.md',
+      '.gitignore', 'proma/.install.json', 'proma/BACKLOG.md', 'proma/EXTENSIONS.md', 'proma/INBOX.md', 'proma/LOG.md', 'proma/PROGRESS.md',
       'proma/ROADMAP.md', 'proma/STATE.md', 'proma/TODO.md',
     ]);
     assert.equal(existsSync(join(dir, '.gemini')), false, 'empty .gemini/ removed');
@@ -101,7 +106,7 @@ test('round trip with no trailing newline in CLAUDE.md or .gitattributes', async
   } finally { cleanup(); }
 });
 
-test('uninstall keeps every state file untouched and removes PROTOCOL.md and the install record', async () => {
+test('uninstall keeps every state file untouched and removes PROTOCOL.md; the install record keeps only what stays', async () => {
   const { dir, cleanup } = tempDir();
   try {
     await call(init, ['App', '--gemini'], dir);
@@ -110,9 +115,10 @@ test('uninstall keeps every state file untouched and removes PROTOCOL.md and the
     const r = await call(uninstall, [], dir);
     assert.equal(r.code, 0, r.err);
     const after = snapshot(dir);
-    const keep = (k) => k.startsWith('proma/') && k !== 'proma/PROTOCOL.md' && k !== 'proma/.install.json';
+    const keep = (k) => k.startsWith('proma/') && k !== 'proma/PROTOCOL.md';
     assert.deepEqual(Object.keys(after).filter((k) => k.startsWith('proma/')).sort(), Object.keys(before).filter(keep).sort());
-    for (const k of Object.keys(after).filter((x) => x.startsWith('proma/'))) assert.equal(after[k], before[k]);
+    for (const k of Object.keys(after).filter((x) => x.startsWith('proma/') && x !== 'proma/.install.json')) assert.equal(after[k], before[k]);
+    assert.deepEqual(JSON.parse(after['proma/.install.json']), { gitignore: true });
     assert.match(r.out, /removed\s+proma\/PROTOCOL\.md/);
   } finally { cleanup(); }
 });
@@ -141,14 +147,15 @@ test('uninstall in a directory with no ProMa leaves foreign files alone', async 
   } finally { cleanup(); }
 });
 
-test('a hand-edited block is removed but its text is kept in AGENTS.md.bak', async () => {
+test('a hand-edited block is removed but its text is kept under proma/.backup/', async () => {
   const { dir, cleanup } = tempDir();
   try {
     const edited = `# Repo\n\n${BLOCK.replace('Every session', 'Each session')}\n\nrules\n`;
     writeTree(dir, { 'AGENTS.md': edited });
     await call(uninstall, [], dir);
     assert.equal(read(dir, 'AGENTS.md'), '# Repo\n\nrules\n');
-    assert.equal(read(dir, 'AGENTS.md.bak'), edited);
+    assert.equal(read(dir, `${backupDir(dir)}/AGENTS.md`), edited);
+    assert.equal(existsSync(join(dir, 'AGENTS.md.bak')), false);
   } finally { cleanup(); }
 });
 

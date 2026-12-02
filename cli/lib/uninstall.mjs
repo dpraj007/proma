@@ -2,17 +2,18 @@
 // the `@AGENTS.md` lines, the Gemini settings entries ProMa added, the vendored
 // PROTOCOL.md, the install record, the .gitattributes line and a pre-commit
 // hook that init installed. State files stay unless --purge --yes.
-// No .bak files are made, except when the removed block had been hand-edited.
+// Originals that are edited (a hand-edited block, the Gemini settings) are copied
+// to proma/.backup/<stamp>/ first.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PATHS, GITATTRIBUTES_LINE } from './spec.mjs';
 import { serializeText } from './text.mjs';
 import {
-  IMPORT_LINE, findBlock, removeBlock, removeLine, blockHash, knownHashes, backupEntry, mergeChanges, NO_CHANGES,
+  IMPORT_LINE, findBlock, removeBlock, removeLine, blockHash, knownHashes, writeEntry, mergeChanges, NO_CHANGES,
 } from './inject.mjs';
-import {
-  SETTINGS_PATH, INSTALL_RECORD_PATH, unmergeGemini, parseInstallRecord,
-} from './gemini-settings.mjs';
+import { SETTINGS_PATH, unmergeGemini } from './gemini-settings.mjs';
+import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord, wasAdded } from './install-record.mjs';
+import { GITIGNORE_PATH, GITIGNORE_LINE } from './fsx-backup.mjs';
 import { readIf, HOOK_PATH, HOOK_CONTENT } from './init.mjs';
 
 const GEMINI_MD = 'GEMINI.md';
@@ -21,8 +22,7 @@ const rm = (path) => ({ path, content: null });
 /** Rewrite `path` with `text`, or delete it when nothing but whitespace is left. */
 function rewrite(path, file, text, backup = false) {
   if (text.trim() === '') return { ...NO_CHANGES, files: [rm(path)] };
-  const files = [{ path, content: serializeText({ ...file, text }) }, ...(backup ? [backupEntry(path, file)] : [])];
-  return { ...NO_CHANGES, files };
+  return { ...NO_CHANGES, files: [writeEntry(path, serializeText({ ...file, text }), backup ? file : null)] };
 }
 
 function agentsRemoval(root) {
@@ -57,7 +57,24 @@ function geminiRemoval(root, record) {
   if (un.status === 'invalid') return { changes: { ...NO_CHANGES, warnings: [un.message] }, removeDirs: [] };
   if (un.status === 'delete') return { changes: { ...NO_CHANGES, files: [rm(SETTINGS_PATH)] }, removeDirs: ['.gemini'] };
   if (un.status === 'noop') return { changes: NO_CHANGES, removeDirs: [] };
-  return { changes: { ...NO_CHANGES, files: [{ path: SETTINGS_PATH, content: un.content }, backupEntry(SETTINGS_PATH, file)] }, removeDirs: [] };
+  return { changes: { ...NO_CHANGES, files: [writeEntry(SETTINGS_PATH, un.content, file)] }, removeDirs: [] };
+}
+
+/** The ignore line for proma/.backup/, removed only with --purge (the backups live in the kept state). */
+function gitignoreRemoval(root, prior, purge) {
+  const file = readIf(root, GITIGNORE_PATH);
+  if (!purge || !wasAdded(prior, 'gitignore') || !file) return NO_CHANGES;
+  const text = removeLine(file.text, GITIGNORE_LINE);
+  return text === file.text ? NO_CHANGES : rewrite(GITIGNORE_PATH, file, text);
+}
+
+/** The install record after uninstall: gone with --purge, else only what stays in place (kept lines). */
+function recordChange(root, prior, purge) {
+  const existing = readIf(root, INSTALL_RECORD_PATH);
+  const kept = purge ? {} : Object.fromEntries(['gitignore'].filter((k) => prior[k] === true).map((k) => [k, true]));
+  if (Object.keys(kept).length === 0) return { ...NO_CHANGES, files: [rm(INSTALL_RECORD_PATH)] };
+  const content = serializeInstallRecord(kept);
+  return existing && existing.text === content ? NO_CHANGES : { ...NO_CHANGES, files: [{ path: INSTALL_RECORD_PATH, content }] };
 }
 
 function hookRemoval(root) {
@@ -91,8 +108,8 @@ function purgeError(files) {
  * without --yes) or { files, warnings, notes, executable, removeDirs }.
  */
 export function planUninstall(root, opts) {
-  const record = parseInstallRecord(readIf(root, INSTALL_RECORD_PATH)?.text).gemini ?? null;
-  const gemini = geminiRemoval(root, record);
+  const prior = parseInstallRecord(readIf(root, INSTALL_RECORD_PATH)?.text);
+  const gemini = geminiRemoval(root, prior.gemini ?? null);
   const tree = opts.purge ? walk(root, 'proma') : { files: [], dirs: [] };
   if (opts.purge && tree.files.length > 0 && !opts.yes) return { error: purgeError(tree.files) };
   const merged = mergeChanges(
@@ -101,8 +118,10 @@ export function planUninstall(root, opts) {
     importRemoval(root, GEMINI_MD),
     gitattributesRemoval(root),
     gemini.changes,
+    gitignoreRemoval(root, prior, opts.purge),
     hookRemoval(root),
-    { ...NO_CHANGES, files: [rm(PATHS.protocol), rm(INSTALL_RECORD_PATH), ...tree.files.map(rm)] },
+    recordChange(root, prior, opts.purge),
+    { ...NO_CHANGES, files: [rm(PATHS.protocol), ...tree.files.map(rm)] },
   );
   const removeDirs = [...gemini.removeDirs, ...tree.dirs, ...(opts.purge ? ['proma'] : [])];
   return { ...merged, files: dedupe(merged.files), executable: [], removeDirs };

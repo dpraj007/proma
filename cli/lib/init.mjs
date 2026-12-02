@@ -10,11 +10,13 @@ import { readTextIfExists, normalizeEol, serializeText } from './text.mjs';
 import { writeAll, resolveInside } from './fsx.mjs';
 import { today } from './clock.mjs';
 import {
-  SPEC_DIR, agentsChanges, importChanges, mergeChanges, backupEntry, appendLine, NO_CHANGES,
+  SPEC_DIR, agentsChanges, importChanges, mergeChanges, writeEntry, appendLine, NO_CHANGES,
 } from './inject.mjs';
+import { SETTINGS_PATH, mergeGemini, recordFromMerge } from './gemini-settings.mjs';
 import {
-  SETTINGS_PATH, INSTALL_RECORD_PATH, mergeGemini, recordFromMerge, parseInstallRecord, serializeInstallRecord,
-} from './gemini-settings.mjs';
+  INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord, mergeRecord,
+} from './install-record.mjs';
+import { GITIGNORE_PATH, GITIGNORE_LINE, ignoresBackups } from './fsx-backup.mjs';
 
 export const HOOK_PATH = '.git/hooks/pre-commit';
 export const HOOK_CONTENT = '#!/bin/sh\n# Installed by `proma init --pre-commit`; `proma uninstall` removes it.\nnpx -y proma-cli check\n';
@@ -42,7 +44,7 @@ export const vendoredProtocol = () => ({ path: PATHS.protocol, content: lf(join(
 
 function scaffoldFiles(vars) {
   const fill = (text) => text.replace(/\{\{(\w+)\}\}/g, (m, key) => (Object.hasOwn(vars, key) ? vars[key] : m));
-  return TEMPLATE_PATHS.map((path) => ({ path, content: fill(lf(join(SPEC_DIR, 'templates', basename(path)))) }));
+  return TEMPLATE_PATHS.map((path) => ({ path, content: fill(lf(join(SPEC_DIR, 'templates', basename(path)))), backup: true }));
 }
 
 function gitattributesChanges(root) {
@@ -71,14 +73,26 @@ function geminiSettingsChanges(root, opts) {
   const merge = mergeGemini(before);
   if (merge.status === 'invalid') return { changes: { ...NO_CHANGES, warnings: [merge.message] }, record: null };
   if (merge.status === 'noop') return { changes: NO_CHANGES, record: null };
-  const files = [{ path: SETTINGS_PATH, content: merge.content }, ...(before ? [backupEntry(SETTINGS_PATH, before)] : [])];
+  const files = [writeEntry(SETTINGS_PATH, merge.content, before)];
   return { changes: { ...NO_CHANGES, files }, record: recordFromMerge(before, merge) };
 }
 
-function recordChanges(root, geminiRecord) {
-  if (!geminiRecord) return NO_CHANGES;
+/** Keep the ignore line for proma/.backup/ in .gitignore (created when absent); idempotent. */
+function gitignoreChanges(root) {
+  const file = readIf(root, GITIGNORE_PATH);
+  if (file && ignoresBackups(file.text)) return NO_CHANGES;
+  const text = appendLine(file ? file.text : '', GITIGNORE_LINE);
+  const content = serializeText({ ...(file ?? { eol: '\n', bom: false }), text });
+  return { ...NO_CHANGES, files: [{ path: GITIGNORE_PATH, content }], added: ['gitignore'] };
+}
+
+/** The install record after this run: earlier entries kept, `added` tokens and the Gemini entry folded in. */
+function recordChanges(root, geminiRecord, added) {
   const prior = readIf(root, INSTALL_RECORD_PATH);
-  const next = { ...parseInstallRecord(prior ? prior.text : null), gemini: geminiRecord };
+  const before = parseInstallRecord(prior ? prior.text : null);
+  const next = mergeRecord(before, added, geminiRecord);
+  if (JSON.stringify(next) === JSON.stringify(before) && prior) return NO_CHANGES;
+  if (Object.keys(next).length === 0) return NO_CHANGES;
   return { ...NO_CHANGES, files: [{ path: INSTALL_RECORD_PATH, content: serializeInstallRecord(next) }] };
 }
 
@@ -92,14 +106,6 @@ function hookChanges(root, opts) {
   return { changes: { ...NO_CHANGES, notes: [`${HOOK_PATH} already exists and was left alone. ${snippet}`] }, executable: [] };
 }
 
-/** `.bak` entries for scaffold files that already exist (only reached with --force). */
-function scaffoldBackups(root, files) {
-  return files.filter((f) => f.path !== PATHS.protocol).flatMap((f) => {
-    const existing = readIf(root, f.path);
-    return existing ? [backupEntry(f.path, existing)] : [];
-  });
-}
-
 /**
  * Plan `proma init`. `opts`: { name, desc, agent, claude, gemini, geminiMd,
  * preCommit, force, env }. Returns { error } (message, exit hint) or
@@ -110,20 +116,21 @@ export function planInit(root, opts) {
     return { error: `${PATHS.state} already exists, so this project is already set up. Run \`proma upgrade\` to refresh it, or \`proma migrate\` if it is a v1 project (or pass --force to re-scaffold with .bak copies).` };
   }
   const vars = { PROJECT_NAME: opts.name, PROJECT_DESC: opts.desc, DATE: opts.date, AGENT: opts.agent };
-  const scaffold = [...scaffoldFiles(vars), vendoredProtocol()];
+  const scaffold = [...scaffoldFiles(vars), { ...vendoredProtocol(), backup: true }];
   const gemini = geminiSettingsChanges(root, opts);
   const hook = hookChanges(root, opts);
   const merged = mergeChanges(
-    { ...NO_CHANGES, files: [...scaffold, ...scaffoldBackups(root, scaffold)] },
+    { ...NO_CHANGES, files: scaffold },
     agentsChanges(readIf(root, PATHS.agents)),
     claudeChanges(root, opts),
     geminiMdChanges(root, opts),
     gemini.changes,
-    recordChanges(root, gemini.record),
     gitattributesChanges(root),
+    gitignoreChanges(root),
     hook.changes,
   );
-  return { ...merged, executable: hook.executable, removeDirs: [] };
+  const record = recordChanges(root, gemini.record, merged.added);
+  return { ...merged, files: [...merged.files, ...record.files], executable: hook.executable, removeDirs: [] };
 }
 
 /** Resolve the init options from parsed CLI values and the environment. */
@@ -161,10 +168,13 @@ export function applyPlan(root, plan) {
 export function report(io, command, plan, result) {
   const created = new Set(result.created);
   const lines = [
-    ...result.written.map((p) => `  ${p.endsWith('.bak') ? 'backup  ' : created.has(p) ? 'created ' : 'modified'} ${p}`),
+    ...result.written.map((p) => `  ${created.has(p) ? 'created ' : 'modified'} ${p}`),
     ...result.removed.map((p) => `  removed  ${p}`),
   ];
   io.stdout(lines.length > 0 ? `proma ${command}:\n${lines.join('\n')}\n` : `proma ${command}: nothing to change\n`);
+  if (result.backupDir) {
+    io.stdout(`backup: ${result.backedUp.length} original file(s) saved in ${result.backupDir}/ (git-ignored; delete when no longer needed)\n`);
+  }
   for (const note of plan.notes) io.stdout(`${note}\n`);
   for (const warning of plan.warnings) io.stderr(`proma ${command}: warning: ${warning}\n`);
 }

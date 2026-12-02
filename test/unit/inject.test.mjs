@@ -167,10 +167,10 @@ test('planImport warns about an unterminated block but still adds the import', (
   assert.match(p.warnings[0], /unterminated/i);
 });
 
-test('changes: agentsChanges writes a .bak next to a modified file', () => {
+test('changes: agentsChanges flags a modified existing file for backup, a new one not', () => {
   const c = agentsChanges(file('rules\n'));
-  assert.deepEqual(c.files.map((f) => f.path).sort(), ['AGENTS.md', 'AGENTS.md.bak']);
-  assert.equal(c.files.find((f) => f.path === 'AGENTS.md.bak').content, 'rules\n');
+  assert.deepEqual(c.files.map((f) => [f.path, f.backup]), [['AGENTS.md', true]]);
+  assert.equal(agentsChanges(null).files[0].backup, undefined);
   assert.deepEqual(agentsChanges(null).files.map((f) => f.path), ['AGENTS.md']);
   assert.deepEqual(agentsChanges(file(`${BLOCK}\n`)).files, []);
 });
@@ -184,5 +184,5 @@ test('changes: a conflict writes AGENTS.md.proma-new and a note, never AGENTS.md
 test('changes: importChanges leaves untouched files alone', () => {
   assert.deepEqual(importChanges('CLAUDE.md', null, false).files, []);
   const c = importChanges('CLAUDE.md', file('x\n'), false);
-  assert.deepEqual(c.files.map((f) => f.path), ['CLAUDE.md', 'CLAUDE.md.bak']);
+  assert.deepEqual(c.files.map((f) => [f.path, f.backup]), [['CLAUDE.md', true]]);
 });

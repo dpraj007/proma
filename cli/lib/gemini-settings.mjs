@@ -3,10 +3,12 @@
 // existing GEMINI.md from loading, so ProMa keeps both. The merge never
 // overwrites a file it cannot fully parse (JSONC), and `unmergeGemini` undoes
 // exactly what was added, using a small install record.
-import { serializeText, normalizeEol } from './text.mjs';
+import { serializeText } from './text.mjs';
+import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord } from './install-record.mjs';
+
+export { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord };
 
 export const SETTINGS_PATH = '.gemini/settings.json';
-export const INSTALL_RECORD_PATH = 'proma/.install.json';
 export const GEMINI_ENTRIES = Object.freeze(['AGENTS.md', 'GEMINI.md']);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -113,22 +115,4 @@ export function unmergeGemini(file, record) {
   if (Object.keys(context).length === 0 && !(exact && record.hadContext)) delete next.context;
   if (Object.keys(next).length === 0 && record?.createdFile) return { status: 'delete', content: null };
   return { status: 'update', content: render(file, next) };
-}
-
-// --- install record (proma/.install.json) -------------------------------------
-
-/** Parse the record; anything unusable yields {}. */
-export function parseInstallRecord(text) {
-  if (typeof text !== 'string') return {};
-  try {
-    const value = JSON.parse(normalizeEol(text));
-    return isObject(value) ? value : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Serialize a record (stable, LF, trailing newline). */
-export function serializeInstallRecord(record) {
-  return `${JSON.stringify(record, null, 2)}\n`;
 }
