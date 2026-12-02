@@ -3,7 +3,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeV1, proma, missingItems, readFile, listFiles } from './migrate-support.mjs';
+import { makeV1, proma, missingItems, readFile, listFiles, backupOf } from './migrate-support.mjs';
 import { tempDir } from './_helpers.mjs';
 import { loadProject } from '../../cli/lib/project.mjs';
 import { checkProject } from '../../cli/lib/check/index.mjs';
@@ -294,7 +294,7 @@ test('instructions: AGENTS.md with a v1 block is replaced, an edited v2 block yi
   assert.equal(a.model.agentsMd.blockVersion, '2');
   assert.match(readFile(a.dir, 'AGENTS.md'), /User text\./);
   assert.match(readFile(a.dir, 'AGENTS.md'), /ProMa v1 local rules[\s\S]*extra rule/);
-  assert.ok(existsSync(join(a.dir, 'AGENTS.md.bak')));
+  assert.ok(backupOf(a.dir, 'AGENTS.md'), 'original AGENTS.md is kept under proma/.backup/');
   const edited = '<!-- PROMA:START v2 -->\nmy own edited block\n<!-- PROMA:END -->\n';
   const b = await migrate({ 'AGENTS.md': edited, 'CLAUDE.md': `# C\n${v1block}` });
   assert.equal(b.res.code, 0, b.res.out + b.res.err);

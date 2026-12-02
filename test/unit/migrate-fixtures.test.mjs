@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, tempCopy } from './_helpers.mjs';
-import { proma, listFiles, readFile } from './migrate-support.mjs';
+import { proma, listFiles, readFile, backupOf } from './migrate-support.mjs';
 import { loadProject } from '../../cli/lib/project.mjs';
 import { checkProject } from '../../cli/lib/check/index.mjs';
 import { renderViews } from '../../cli/lib/render.mjs';
@@ -72,7 +72,7 @@ for (const [name, m, warnings] of [
     assert.equal(m.model.agentsMd.blockVersion, '2');
     assert.match(readFile(m.dir, 'CLAUDE.md'), /^@AGENTS\.md$/m);
     assert.doesNotMatch(readFile(m.dir, 'CLAUDE.md'), /PROMA:START/);
-    assert.ok(existsSync(join(m.dir, 'CLAUDE.md.bak')));
+    assert.ok(backupOf(m.dir, 'CLAUDE.md'), 'original CLAUDE.md is kept under proma/.backup/');
     assert.match(readFile(m.dir, '.gitattributes'), /proma\/LOG\.md merge=union/);
   });
 }

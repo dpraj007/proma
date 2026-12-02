@@ -70,7 +70,7 @@ function vocabValue(key, value) {
 }
 
 function buildBlob(outDir) {
-  const skip = (rel) => rel.split('/').some((p) => p.startsWith('.v1-backup-'))
+  const skip = (rel) => rel.split('/').some((p) => p.startsWith('.v1-backup-') || p === '.backup')
     || rel === 'proma/MIGRATION-REPORT.md' || DERIVED.has(rel) || rel.endsWith('.bak') || rel.endsWith('.proma-new');
   return norm(listFiles(outDir, skip).filter((r) => r.endsWith('.md')).map((r) => readFile(outDir, r)).join('\n'));
 }
@@ -144,7 +144,7 @@ function accepted(it, blob) {
  */
 export function missingItems(v1Dir, outDir) {
   const blob = buildBlob(outDir);
-  const files = listFiles(v1Dir).filter((r) => r.endsWith('.md') && !DERIVED.has(r) && r !== 'proma/MIGRATION-REPORT.md' && !r.endsWith('.bak'));
+  const files = listFiles(v1Dir).filter((r) => r.endsWith('.md') && !DERIVED.has(r) && r !== 'proma/MIGRATION-REPORT.md' && !r.endsWith('.bak') && !r.startsWith('proma/.backup/'));
   return files.flatMap((rel) => itemsOf(rel, readFile(v1Dir, rel))
     .filter((it) => !accepted(it, blob))
     .map((it) => `${rel} [${it.kind}${it.key ? ` ${it.key}` : ''}]: ${it.text}`));
@@ -171,4 +171,12 @@ export function makeV1(overrides = {}) {
     writeFileSync(full, text);
   }
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** Path of the newest proma/.backup/<stamp>/<rel> copy of `rel` under `dir`, or null. */
+export function backupOf(dir, rel) {
+  const root = join(dir, 'proma', '.backup');
+  if (!existsSync(root)) return null;
+  const hits = readdirSync(root).sort().reverse().map((stamp) => join(root, stamp, rel)).filter((p) => existsSync(p));
+  return hits[0] ?? null;
 }

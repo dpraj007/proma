@@ -67,9 +67,9 @@ export function instructionChanges(root, env = {}) {
   const merged = mergeChanges(agents.changes, importChanges(PATHS.claude, claudeFile, wantClaude), gitattributes(root));
   const v1 = [claudeFile, agentsFile].some((f) => f && findBlock(f.text)?.version === null);
   const report = mergeReports(
-    v1 ? rep('mapped', 'CLAUDE.md', 'v1 PROMA block replaced by @AGENTS.md; the v2 block is in AGENTS.md (original kept as CLAUDE.md.bak)') : emptyReport(),
+    v1 ? rep('mapped', 'CLAUDE.md', 'v1 PROMA block replaced by @AGENTS.md; the v2 block is in AGENTS.md (original kept in the proma .backup folder)') : emptyReport(),
     agents.kept ? rep('notes', 'AGENTS.md', `${custom.length} hand-edited v1 block line(s) kept under "${SECTION_TITLE}"`) : emptyReport(),
-    custom.length > 0 && !agents.kept ? rep('warnings', 'AGENTS.md', `${custom.length} hand-edited v1 block line(s) could not be moved; see CLAUDE.md.bak`) : emptyReport(),
+    custom.length > 0 && !agents.kept ? rep('warnings', 'AGENTS.md', `${custom.length} hand-edited v1 block line(s) could not be moved; see the CLAUDE.md copy in the proma .backup folder`) : emptyReport(),
     ...merged.notes.map((n) => rep('notes', 'AGENTS.md', n)),
   );
   return { ...merged, report };
