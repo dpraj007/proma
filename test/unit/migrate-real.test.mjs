@@ -35,9 +35,9 @@ test('PROMA_REAL_FIXTURES is set to a directory that holds projects', { skip }, 
 for (const name of projects) {
   test(`real project copy "${name}": dry run, --write, check, lossless, idempotent`, { skip }, async (t) => {
     const work = mkdtempSync(join(tmpdir(), 'proma-real-'));
+    const original = mkdtempSync(join(tmpdir(), 'proma-real-orig-'));
     try {
       cpSync(join(dir, name), work, { recursive: true });
-      const original = mkdtempSync(join(tmpdir(), 'proma-real-orig-'));
       cpSync(join(dir, name), original, { recursive: true });
       const before = v1Counts(work);
       const started = Date.now();
@@ -70,6 +70,7 @@ for (const name of projects) {
       }));
     } finally {
       rmSync(work, { recursive: true, force: true });
+      rmSync(original, { recursive: true, force: true });
     }
   });
 }
