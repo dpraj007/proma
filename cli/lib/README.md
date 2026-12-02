@@ -1,0 +1,340 @@
+# cli/lib API reference (foundation layer)
+
+Zero-dependency ESM (`.mjs`, Node >= 18). Everything here is synchronous and pure unless stated. This file is the contract for the `check`, `tick`/`ids`/`hook` and `init`/`inject` modules; read it instead of the sources. Section numbers (`§N`) refer to `spec/PROTOCOL.md`.
+
+## Conventions
+
+- **Text is LF.** `readText` returns LF-normalized text with the BOM removed. All parsers and editors take and return LF text. Restore the original EOL/BOM only at write time with `serializeText`.
+- **Line numbers are 1-based** and refer to the LF text, which are the file's line numbers (a BOM is not a line; CRLF counts as one line break).
+- **Immutable.** Parsed documents and the project model are deeply frozen (the `files` Map is the one exception, treat it as read-only). Edit helpers return **new** objects and never mutate their input.
+- **Parsers never throw on bad project content.** They collect problems in `errors` arrays as `{ rule, line, message }` where `rule` is a stable §22 rule name (`malformed-record`, `duplicate-key`, `malformed-frontmatter`, `bad-handoff`). Validation of values (enums, dates, references, ...) is NOT done by the parsers; that is `check`.
+- **Error model.** Bad *content* never throws. Programmer or environment faults throw `PromaError` (`errors.mjs`): `err.code` is a stable string, `err.details` a frozen object. Codes: `E_NOT_FOUND`, `E_READ` (text), `E_FRONTMATTER`, `E_FRONTMATTER_KEY`, `E_FRONTMATTER_VALUE` (frontmatter), `E_NO_RECORD`, `E_DUPLICATE_ID`, `E_FIELD_KEY`, `E_FIELD_VALUE`, `E_BAD_RECORD` (records), `E_PATH`, `E_ARGS`, `E_WRITE` (fsx), `E_ROOT` (project). `git.mjs` never throws at all.
+- **Paths** inside the model are root-relative POSIX strings (`proma/STATE.md`) even on Windows. Use `node:path` `join(root, ...rel.split('/'))` for disk access.
+- **Tests:** `node scripts/run-tests.mjs` (or `node --test "test/unit/**/*.test.mjs"` on Node >= 21); coverage with `--coverage` / `--experimental-test-coverage`. Test helpers live in `test/unit/_helpers.mjs` (`fixture()`, `tempCopy()`, `tempDir()`, `writeTree()`, `readLf()`). Frozen "today" for fixtures: `PROMA_TODAY=2026-12-02`.
+
+### The read, edit, write recipe
+
+```js
+import { loadProject } from './project.mjs';
+import { setField, serialize } from './records.mjs';
+import { serializeText } from './text.mjs';
+import { writeAll } from './fsx.mjs';
+
+const model = loadProject(root);
+const doc = setField(model.backlog, 'TASK-006', 'flag', 'yellow');          // new doc
+const file = model.files.get('proma/BACKLOG.md');                          // { text, eol, bom, ... }
+writeAll(root, [{ path: 'proma/BACKLOG.md', content: serializeText({ ...file, text: serialize(doc) }) }]);
+```
+
+Compute **all** new file contents first, then call `writeAll` once (atomic-ish write set, §Write safety).
+
+---
+
+## spec.mjs: constants and ID helpers
+
+The single code source for PROTOCOL.md. `test/unit/spec-drift.test.mjs` parses the spec tables and fails if this file drifts, so never hard-code a literal that exists here. All exported objects/arrays are deeply frozen.
+
+| Export | Meaning |
+|---|---|
+| `PROTOCOL_VERSION` `'2.0'`, `PROTOCOL_MAJOR` `2`, `PROTOCOL_MINOR` `0` | §21 |
+| `PATHS` | `{ agents, claude, gitattributes, dir, protocol, state, roadmap, backlog, inbox, log, extensions, decisions, archive, todo, progress }`, root-relative POSIX paths (`decisions`/`archive` are directories) |
+| `ARCHIVE_NAME_RE`, `GITATTRIBUTES_LINE` | `YYYY-MM.md` (month 01-12); `'proma/LOG.md merge=union'` |
+| `ENUMS` | `{ taskStatus, priority, epicStatus, inboxStatus, inboxGate, adrStatus, flag, handoffState }`: arrays of lowercase strings (§6) |
+| `ENUM_TITLES` | labels of the §6 table to `ENUMS` keys |
+| `TYPES` `['epic','task','in','adr']`, `TYPE_INFO` | `TYPE_INFO[type] = { prefix, file, statusEnum }` (`file` is null for adr) |
+| `CORE_PREFIXES`, `PREFIX_TO_TYPE` | `['EPIC','TASK','IN','ADR']`; `{ EPIC:'epic', TASK:'task', IN:'in', ADR:'adr' }` |
+| `TERMINAL_STATUSES`, `TRANSITIONS` | terminal statuses per type; `TRANSITIONS[type][from] = [to, ...]` (§6) |
+| `ID_PATTERNS` | `ID_PATTERNS[PREFIX] = { final: RegExp, provisional: RegExp\|null }` (§7) |
+| `ID_MIN_WIDTH`, `CUSTOM_PREFIX_RE`, `ID_SHAPE_RE`, `PROVISIONAL_SLUG_MAX` | padding widths `{EPIC:2,TASK:3,IN:3,ADR:3}`; `^[A-Z]{2,6}$`; `^([A-Z]{2,6})-\S+$`; `12` |
+| `HEADING_RE`, `FIELD_LINE_RE`, `FIELD_KEY_RE`, `PART_HEADING_RE` | §3 grammar. `HEADING_RE = /^### (\S+) — (\S.*)$/` (em dash U+2014). `FIELD_LINE_RE` captures `[key, value]` |
+| `DATE_RE`, `AGENT_ID_RE`, `AGENT_UNKNOWN` | shape only (use `isValidDate` for the calendar); §15 regex; `'unknown'` |
+| `ANSWER_PLACEHOLDER` | `'<!-- answer below this line -->'` |
+| `BLOCK` `{ start: '<!-- PROMA:START v2 -->', end: '<!-- PROMA:END -->' }`, `BLOCK_START_RE` | `BLOCK_START_RE` also matches the v1 sentinel; group 1 is the version (`'2'`) or undefined for v1 |
+| `VIEW_HEADER` | the derived-view comment line (§13) |
+| `LOG_LINE_RE`, `LOG_EVENTS`, `FLAG_LINE_RE`, `FLAGS_NONE_LINE` | §14 grammar and event list; `- (yellow\|red): ID — reason`; `'- none'` |
+| `THRESHOLDS` | `{ inboxYellowDays:3, inboxRedDays:7, staleTaskDays:7, archiveAfterDays:7, recentLogLines:10 }` |
+| `BUDGETS` | `{ stateBytes: 8192, agentsBlockStartBytes: 20480, blockLines: 20, blockBytes: 1536, skillLines: 150 }` |
+| `FIELDS` | per-type field tables (§4): `FIELDS[type][key] = { req: 'R'\|'C'\|'O', kind, enum?, prefix?, whenStatus?, iff? }`; types `task epic in adr extension`. `kind` is `enum` (`enum` names an `ENUMS` key), `date`, `id` (`prefix` = required ID prefix), `blocked_by`, `idlist`, `text`. For `C` fields `whenStatus` lists the statuses that require it and `iff: true` means it must be absent otherwise (`closed-mismatch`) |
+| `BODY_PARTS` | `BODY_PARTS[type] = { required: [...], optional: [...] }` of `####` part names |
+| `REF_FIELDS` | `{ task:['epic'], epic:['signoff'], in:['affects'], adr:['affects','superseded_by'] }`: fields that reference other records |
+| `STATE_KEYS` | ordered `[{ key, kind, prefix?, neutral }]`; `neutral` is the self-heal value for a missing key; `STATE_KEY_NAMES` is the key list |
+| `HANDOFF_FIELDS`, `HANDOFF_FIELD_NAMES`, `STATE_SECTIONS` | `[{ key, kind, enum?, prefix? }]`; `['Flags','Handoff']` |
+| `RULES`, `RULE_NAMES` | the 41 §22 rules, in table order: `{ name, severities: ['error'\|'warning', ...], section, strict }`. `strict` is the severity under `--strict` (only `provisional-id`: `'error'`), else null. Rules with two severities (`blocked-mismatch`, `protocol-skew`) list both; the variant is chosen by the checker |
+| `ADR_SLUG_MAX` | `50` |
+
+### Functions
+
+**`parseVersion(text) -> { major, minor } | null`** and **`versionSkew(a, b) -> 'none'|'minor'|'major'|'invalid'`**
+```js
+parseVersion('2.1');            // { major: 2, minor: 1 }
+versionSkew('3.0', '2.0');      // 'major'
+versionSkew('2.0', 'x');        // 'invalid'
+```
+
+**`isTerminal(type, status) -> boolean`**, **`isLegalTransition(type, from, to) -> boolean`** (an unchanged status is legal; unknown statuses are illegal; `type` is `task|epic|in|adr`)
+```js
+isTerminal('task', 'cancelled');                 // true
+isLegalTransition('task', 'done', 'open');       // false
+isLegalTransition('in', 'open', 'answered');     // true
+```
+
+**`parseId(id) -> { id, kind, prefix, type, number?, slug?, n? }`**. `kind` is `'final'` (has `number`), `'provisional'` (has `slug`, `n`), `'bad'` (core prefix but no pattern matches, e.g. `TASK-9`, `EPIC-x-1`), `'custom'` (ID-shaped, non-core prefix, `type: null`) or `'unknown'` (not ID-shaped, `prefix: null`).
+```js
+parseId('TASK-014');         // { kind:'final', prefix:'TASK', type:'task', number:14, ... }
+parseId('IN-bot-2');         // { kind:'provisional', slug:'bot', n:2, ... }
+parseId('OBS-001').kind;     // 'custom'
+```
+
+**`formatId(prefix, number) -> string`** pads to the minimum width: `formatId('TASK', 9) // 'TASK-009'`, `formatId('EPIC', 4) // 'EPIC-04'`, `formatId('TASK', 1234) // 'TASK-1234'`.
+
+**`compareIds(a, b) -> number`**: total order (prefix alphabetical, final before provisional, final numerically, provisional by slug then n). Use as `ids.sort(compareIds)`; `TASK-1000` sorts after `TASK-009`.
+
+**`parseLogLine(line) -> { date, agent, subject, event, text } | null`** and **`formatLogLine({ date, agent, subject = '-', event, text }) -> string`**
+```js
+parseLogLine('- 2026-12-02 [a/b] TASK-014 closed — done');   // { subject:'TASK-014', event:'closed', ... }
+formatLogLine({ date:'2026-12-02', agent:'a/b', event:'tick', text:'x' }); // '- 2026-12-02 [a/b] - tick — x'
+parseLogLine('- 2026-12-02 codex finished');                  // null
+```
+
+**`ruleInfo(name) -> rule | undefined`**: `ruleInfo('provisional-id').strict // 'error'`.
+
+**`slugify(title) -> string`** (lowercase, hyphenated, <= 50 chars, no trailing hyphen), **`parseAdrFilename(name) -> { id, slug } | null`**, **`adrFilename(id, title) -> string`**
+```js
+slugify('Use the Stock Map!');                    // 'use-the-stock-map'
+parseAdrFilename('ADR-001-use-x.md');             // { id:'ADR-001', slug:'use-x' }   (also ADR-<slug>-<n>-<title>.md)
+adrFilename('ADR-003', 'Use X');                  // 'ADR-003-use-x.md'
+```
+
+---
+
+## errors.mjs
+
+**`class PromaError extends Error`** `new PromaError(code, message, details = {})`: fields `name = 'PromaError'`, `code`, `details` (frozen).
+```js
+try { setField(doc, 'TASK-999', 'a', 'b'); } catch (e) { if (e instanceof PromaError) console.error(e.code); } // 'E_NO_RECORD'
+```
+
+## clock.mjs
+
+All dates are `YYYY-MM-DD` strings; arithmetic is UTC calendar math (no DST or time-zone drift).
+
+- **`today(env = process.env) -> string`**: the local date; a valid `env.PROMA_TODAY` overrides it (an invalid override is ignored).
+- **`isValidDate(value) -> boolean`**: real calendar date (`2026-11-31` is false).
+- **`daysBetween(from, to) -> number`**: whole days, positive when `to` is later; `NaN` if either is invalid.
+- **`addDays(date, days) -> string | null`**: `null` for an invalid date.
+- **`monthOf(date) -> 'YYYY-MM' | null`**: archive file name stem (§9).
+```js
+daysBetween('2026-11-23', '2026-12-02');   // 9
+addDays('2026-12-02', -7);                 // '2026-11-25'   (archive cutoff)
+today({ PROMA_TODAY: '2026-12-02' });      // '2026-12-02'
+```
+
+## text.mjs
+
+File content as `{ text, eol, bom, mixed }`. `text` is LF-normalized without BOM, `eol` is `'\n'` or `'\r\n'` (dominant style, CRLF wins ties), `mixed` is true if both styles occurred (the minority style is lost on write).
+
+- **`readText(path) -> file`** throws `PromaError` `E_NOT_FOUND` (missing) or `E_READ` (anything else), `details.path` set.
+- **`readTextIfExists(path) -> file | null`** same, but returns `null` when the file is missing.
+- **`decodeText(stringOrBuffer) -> file`**, **`newText(text) -> file`** (new files: LF, no BOM), **`normalizeEol(text) -> string`**.
+- **`serializeText({ text, eol, bom }) -> string`** restores EOL and BOM and never doubles `\r`. `Buffer.from(serializeText(readText(p)), 'utf8')` equals the original bytes (unless `mixed`).
+```js
+const f = readText('proma/INBOX.md');                       // CRLF + BOM file
+writeFileSync('proma/INBOX.md', serializeText({ ...f, text: f.text.replace('a', 'b') }));
+serializeText(newText('x\r\ny'));                           // 'x\ny'  (new file => LF)
+```
+
+## frontmatter.mjs (STATE frontmatter, §5)
+
+- **`parseFrontmatter(text) -> fm`** (never throws):
+  ```
+  { present, closed,                        // starts with '---' / closing '---' found
+    entries: [{ key, value, line }],        // file order, duplicates kept
+    values: { key: value },                 // first occurrence wins; use Object.hasOwn(values, k)
+    errors: [{ rule, line, message }],      // malformed-frontmatter | duplicate-key
+    startLine: 1|null, endLine: number|null, bodyStartLine, body }   // body = text after the closing fence (whole text if absent)
+  ```
+  Absent -> one error at line 1 `no frontmatter`; unclosed -> one error at line 1 `frontmatter not closed` (leading scalar lines are still in `entries`); a non-scalar line (list item, nested, empty value, bad key) -> `malformed-frontmatter` at that line; a repeated key -> `duplicate-key` at the later line. Blank lines are tolerated.
+- **`updateFrontmatter(text, changes) -> string`**: `changes` maps key to a new value (coerced with `String`) or `null` to remove. Existing keys keep their position and untouched lines keep their exact bytes; unchanged values are not rewritten; new keys are appended before the closing fence in the given order. Throws `E_FRONTMATTER` (absent/unclosed), `E_FRONTMATTER_KEY`, `E_FRONTMATTER_VALUE` (empty, multi-line or untrimmed).
+- **`serializeFrontmatter([{ key, value }]) -> string`**: a new `---` block with a trailing newline.
+```js
+const fm = parseFrontmatter(text);  fm.values.tick_count;                       // '14'
+const next = updateFrontmatter(text, { tick_count: 15, last_tick: '2026-12-03' });
+updateFrontmatter(text, { flag: null });                                        // removes the key
+```
+
+## records.mjs (record files, §3)
+
+Handles ROADMAP, BACKLOG, INBOX, ADR, archive and registered extension files. Public facade; `records-parse.mjs` / `records-edit.mjs` are internal.
+
+### Document shape: `parseRecords(text) -> doc`
+
+```
+doc = {
+  lines: string[],          // text.split('\n'); serialize(doc) === lines.join('\n') === original text
+  preamble: string,         // everything before the first live `##`/`###` heading (H1, prose), verbatim
+  records: [{
+    id, title,              // from `### ID — title`
+    line, endLine,          // heading line; last non-blank line of the record
+    fields: [{ key, value, line }],   // `- key: value` lines directly after the heading, duplicates kept
+    values: { key: value },           // first occurrence wins
+    body, bodyLine,         // text after the field block (blank edges trimmed); first body line or null
+    parts: { 'Exit criteria': { text, line }, ... }   // `#### Name` parts; text trimmed, line = heading line
+  }],
+  sections: [{ title, line, endLine }],   // live `## ` headings
+  errors: [{ rule, line, message }],      // malformed-record (bad heading, bad field line) | duplicate-key
+  boundaries: number[]      // internal: lines of every live ## / ### heading
+}
+```
+
+- Lines inside fenced code blocks (``` or ~~~), inside HTML comments and the fence lines themselves are never headings, fields or parts (§2).
+- A `### ` line that does not match `HEADING_RE` (e.g. a hyphen instead of an em dash) is an `errors` entry `{ rule: 'malformed-record', message: 'bad heading: <line>' }` and the whole block under it is skipped (not a record). Field-block lines starting with `- ` that do not match are `malformed-record` errors (`bad field line: ...`) and are not in `fields`. A repeated key is `duplicate-key` at the later line.
+- A record's body ends at the next `### ` or `## ` heading. `## ` headings (e.g. `## Unmigrated`) are listed in `sections` and end the previous record.
+- `parseRecords` itself never throws.
+
+### Functions
+
+- **`serialize(doc) -> string`**: byte-exact for an unmodified doc; an edited doc differs only on touched lines (§3 "MUST NOT reformat").
+- **`getField(record, key) -> string | undefined`**, **`findRecord(doc, id) -> record | undefined`** (first match).
+- **`hasAnswer(record) -> boolean`**, **`answerText(record) -> string`**: §10. The answer is the text under `#### Answer` after the placeholder line (or the whole part if the placeholder was deleted), with HTML comments and whitespace removed.
+- **`criteria(record) -> { checked, total }`**: counts `- [ ]` / `- [x]` lines of `#### Exit criteria`.
+- **`recordText(doc, idOrRecord) -> string`**: the record verbatim, heading through last content line, no trailing newline (use it to move a record to the archive).
+- **`liveMask(lines) -> boolean[]`**: per line, whether it can carry structure (outside fences/comments).
+- **`emptyDoc() -> doc`**.
+- **`locate(doc, idOrRecord) -> record`**: resolve an id or a record object. Throws `E_NO_RECORD` or `E_DUPLICATE_ID` (several records share the id: pass the record object, which is matched by `line`).
+
+Pure edits, each returns a **new** doc (the same object when nothing changes):
+
+- **`setField(doc, idOrRecord, key, value) -> doc`**: replaces the first occurrence of `key` in place (one line changes), or appends `- key: value` at the end of the field block. `value` is coerced with `String` and must be one trimmed non-empty line (`E_FIELD_VALUE`); `key` must match `[a-z][a-z0-9_]*` (`E_FIELD_KEY`).
+- **`removeField(doc, idOrRecord, key) -> doc`**: removes every occurrence of the key.
+- **`appendRecord(doc, recordText) -> doc`**: appends one well-formed record after the last record (before any trailing `##` section) with one blank line between. Throws `E_BAD_RECORD` (not exactly one valid record starting at its heading) or `E_DUPLICATE_ID`.
+- **`removeRecord(doc, idOrRecord) -> doc`**: removes the record with its trailing blank lines; removing the last record leaves exactly one trailing newline. `removeRecord(appendRecord(d, r), id)` restores the original bytes.
+
+```js
+const doc = parseRecords(readText(p).text);
+const next = setField(doc, 'IN-004', 'flag', 'red');                 // only that line differs
+const archived = recordText(doc, 'TASK-003');                         // verbatim, ready for appendRecord(archiveDoc, archived)
+const rest = removeRecord(doc, 'TASK-003');
+doc.errors.filter((e) => e.rule === 'malformed-record');              // report with file:line
+```
+
+## state.mjs (STATE.md body, §5)
+
+- **`parseState(text) -> state`** (never throws; also what `model.state` is built from):
+  ```
+  { frontmatter,                          // parseFrontmatter result
+    body, bodyStartLine,                  // text after the frontmatter and its first file line
+    sections: [{ title, line }],          // live `## ` headings (absolute file lines)
+    flags:   { present, line, entries: [{ color: 'red'|'yellow', id, reason, line }], none: boolean, errors: [{ line, message }] },
+    handoff: { present, line, fields: [{ key, value, line }], values: { key: value }, errors: [{ rule, line, message }] } }
+  ```
+  `flags.none` is true for `- none`. `flags.errors` have no §22 rule (unparseable flag lines). `handoff.errors` carry `bad-handoff` (non-field line) or `duplicate-key`. Values are not validated here. A missing section has `present: false` and empty collections.
+- **`setFlags(text, flags) -> string`**: rewrites `## Flags` from `[{ color, id, reason }]` in §5 order (red first, then yellow, then by ID) or `- none`; creates the section if missing. Keeps the blank lines after it.
+- **`setHandoff(text, changes) -> string`**: merges `changes` over the existing Handoff values and rewrites `## Handoff` (canonical fields first: agent, task, state, next, uncommitted; unknown fields after). `setHandoff(text, {})` returns the text unchanged for a canonical handoff.
+- **`sortFlags(flags) -> flags`**, **`replaceSection(text, title, contentLines) -> string`** (generic: replaces the lines under `## title`, keeping trailing blank lines; appends the section when missing).
+```js
+const st = parseState(text);  st.handoff.values.state;       // 'clean'
+let t = setFlags(text, [{ color: 'red', id: 'IN-007', reason: 'unanswered 9d' }]);
+t = setHandoff(t, { agent: 'codex/gpt-5.5', state: 'mid-edit', next: 'finish the test' });
+t = updateFrontmatter(t, { last_tick: '2026-12-02', tick_count: 15 });   // frontmatter.mjs
+```
+
+## log.mjs
+
+- **`appendLogLines(text, entries) -> string`**: appends lines (ready strings or `{ date, agent, subject?, event, text }`), first adding a missing trailing newline; existing lines are untouched. Returns `text` for an empty list.
+- **`newestMentionDate(model.log, id) -> 'YYYY-MM-DD' | null`**: newest date of a parseable LOG line whose text names `id` as a whole token (`TASK-00` does not match `TASK-004`). For stale-task detection (§9 step 6).
+```js
+const text2 = appendLogLines(file.text, [{ date: today(), agent, subject: 'TASK-004', event: 'started', text: 'retry backoff' }]);
+newestMentionDate(model.log, 'TASK-004');   // '2026-12-01'
+```
+
+## project.mjs
+
+**`loadProject(rootDir) -> model`** (rootDir contains `proma/`). Throws only `E_ROOT` if `rootDir` is not a directory. Missing and unreadable files are recorded, never thrown. Files under `proma/` that §2 and §18 do not name are ignored. The model is deeply frozen.
+
+```
+model = {
+  root,                       // absolute path
+  files: Map<relPath, { text, eol, bom, mixed, bytes }>,   // every file that exists and is part of the model; `bytes` = size on disk
+  missing: [{ path, role }],  // role 'core' (§2 file, missing-file) | 'view' (TODO/PROGRESS) | 'optional' (CLAUDE.md, .gitattributes)
+  unreadable: [{ path, message }],   // exists but cannot be read (e.g. a directory in its place); also in `missing`
+  promaDirExists,
+  state: null | { file, frontmatter, body, bodyStartLine, sections, flags, handoff },   // parseState() result
+  roadmap, backlog, inbox: doc | null,        // parseRecords docs; null if the file is absent
+  adrs:    [{ file, doc }],   // every proma/decisions/*.md, sorted by name (check validates the names)
+  archive: [{ file, doc }],   // every proma/archive/*.md, sorted by name
+  log: { present, lines: [{ line, text, parsed }] },   // only lines starting `- `; parsed = parseLogLine() or null (log-malformed)
+  extensions: {
+    present, doc,             // EXTENSIONS.md doc
+    entries: [{ prefix, file, pattern, note, line, regex, patternError }],   // one per registry record; pattern defaults to `<PREFIX>-\d{3,}`; regex is anchored, null if invalid
+    files: [{ file, prefix, doc }],   // loaded registered files (a trailing-slash path lists its *.md files)
+    skipped: [{ prefix, file, reason }]   // registry records with no file or a path outside proma/
+  },
+  protocol: { present, version },       // vendored proma/PROTOCOL.md: version from its line-1 marker, null if absent/unparseable
+  agentsMd: null | { file, text, eol, bom, mixed, bytes,
+                     blockLine, blockEndLine, blockVersion, blockStartByte },   // blockLine null if no PROMA:START (any version); blockVersion '2' | null (v1); blockStartByte = byte offset of the START line in the file (budget-agents-block)
+  claudeMd: file | null,
+  views: { todo: file | null, progress: file | null }   // the committed derived views
+}
+```
+
+**`allRecords(model) -> [{ type, prefix, id, record, file, live }]`**, ordered ROADMAP, BACKLOG, INBOX, `decisions/`, registered extension files, then `archive/`.
+- `type` is the **role of the holding file**: `'epic' | 'task' | 'in' | 'adr' | 'ext'`. In `archive/` (mixed content) it comes from the ID prefix, `'unknown'` if the prefix is not core.
+- `prefix` is the ID's own prefix (`null` if not ID-shaped). A stray `IN-008` in BACKLOG therefore has `type: 'task', prefix: 'IN'` (`record-in-wrong-file`).
+- `live` is `false` only for `archive/`.
+
+**`idIndex(model) -> Map<id, entry[]>`**: every occurrence per ID; length > 1 means `duplicate-id` (live twice) or `duplicate-id-archive` (one entry has `live: false`).
+```js
+const model = loadProject(root);
+model.state.frontmatter.values.last_tick;                       // '2026-12-02'
+allRecords(model).filter((e) => e.type === 'task' && e.live);   // all live tasks
+[...idIndex(model)].filter(([, hits]) => hits.length > 1);      // duplicate ids
+```
+
+## render.mjs (views, §13)
+
+- **`renderViews(model) -> { todo, progress }`**: LF text with a trailing newline. A pure function of the model: ages are measured to STATE `last_tick`, never to today. Rendering `test/fixtures/v2-valid` and all 43 non-stale `v2-invalid` fixtures reproduces their committed views byte for byte, and the shipped templates reproduce `spec/templates/TODO.md` / `PROGRESS.md`.
+- **`renderTodo(model)`**, **`renderProgress(model)`**: one view each.
+- `render --check` / `stale-view`: compare `renderViews(model).todo` with `model.views.todo.text` (both LF).
+
+Rules the spec leaves open, as implemented (also documented in the hand-off notes):
+- Only records with a valid final/provisional ID, held by the file of their own type, are listed or counted (a stray `IN-008` in BACKLOG or `TASK-9` is skipped).
+- Duplicate IDs: the later record wins (live beats archive), so a duplicate does not double-count.
+- An empty table prints `_none_` in place of the whole table. Missing `last_tick` renders `As of unknown` and empty ages; an `opened` after `last_tick` renders `0d`.
+- Only the title cell is escaped (`|` becomes `\|`); `Blocked by` and `Affects` are the raw field text, with `none` rendered as an empty cell.
+- `Recent activity` takes the last 10 lines that start with `- ` in LOG.md (grammar not required), newest first, verbatim.
+```js
+const { todo, progress } = renderViews(loadProject(root));
+const stale = todo !== model.views.todo?.text;
+```
+
+## git.mjs
+
+`execFileSync('git', ...)` with no shell, 5 s timeout. Nothing throws; failures become `null`/`false`.
+
+- **`gitAvailable() -> boolean`**, **`isRepo(dir) -> boolean`** (inside a work tree; false for a missing dir).
+- **`currentBranch(dir) -> string | null`** (null: no repo, detached HEAD, no git; works in a repo with no commits).
+- **`defaultBranch(dir) -> string | null`**: `origin/HEAD` target (without the `origin/` prefix), else the local `main`, else `master`; null if undeterminable or not a repo.
+- **`porcelain(dir, pathspec?) -> string[] | null`**: `git status --porcelain [-- pathspec]` lines (`[]` = clean, status columns intact, e.g. `' M proma/a.md'`); null if not a repo or git is missing. `DIRTY` in §8 is `porcelain(root, 'proma/')?.length > 0`.
+```js
+const onDefault = currentBranch(root) !== null && currentBranch(root) === defaultBranch(root);
+const dirty = (porcelain(root, 'proma/') ?? []).length > 0;
+isRepo(root);                                            // false when git is missing: callers skip the git steps
+```
+
+## fsx.mjs
+
+- **`writeAll(rootDir, files, { backup = false } = {}) -> { written, created, backedUp, removed }`**: `files` is `[{ path, content }]`; `content: null` deletes the file. Every path must resolve inside `rootDir` (relative or absolute-inside; `..`, empty, NUL, the root itself, duplicates are rejected before anything is written, `E_PATH`). Order: validate everything, write temp files (`.<name>.<hex>.tmp` in the target directory), copy originals to `<file>.bak` when `backup`, then rename the temps over the targets (parent directories are created). Returns root-relative POSIX paths sorted by path.
+  - Failure: throws `PromaError` `E_WRITE` with `details = { changed: string[], failed: string, backups: string[] }` (files already replaced, the file that failed, `.bak` files made); temp files are always removed. There is no rollback: the `.bak` copies are the recovery path. `E_ARGS` for a malformed `files` argument.
+  - Content is written as UTF-8; pass the string from `serializeText(...)` to keep EOL and BOM.
+- **`resolveInside(rootDir, path) -> absolutePath`**: the path check used by `writeAll`; throws `E_PATH`. Symlinks are not resolved.
+```js
+const r = writeAll(root, [{ path: 'proma/TODO.md', content: views.todo }, { path: 'proma/PROGRESS.md', content: views.progress }], { backup: true });
+r.written;   // ['proma/PROGRESS.md', 'proma/TODO.md']
+writeAll(root, [{ path: '../x', content: '' }]);   // throws E_PATH
+```
+
+---
+
+## Module map and sizes
+
+`spec` (constants) <- `clock`, `text`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `project`, `log` <- `render`. `git`, `fsx`, `errors` stand alone. `cli/proma.mjs` is a `--help`/`--version` stub; commands are wired later on top of these modules. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").
