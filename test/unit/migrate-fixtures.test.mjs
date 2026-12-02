@@ -233,3 +233,16 @@ test('every logged v1 history line is parseable and dated', () => {
   assert.ok(lines.length > 40);
   for (const l of lines) assert.ok(parseLogLine(l), l);
 });
+
+test('a migrated project ticks a week later and stays free of check errors', async () => {
+  for (const name of ['v1-clean', 'v1-drifty']) {
+    const tmp = tempCopy(fixture(name));
+    cleanups.push(tmp.cleanup);
+    assert.equal((await proma(['migrate', '--write'], tmp.dir)).code, 0);
+    const tick = await proma(['tick', '--agent', 'claude-code/opus-5.5'], tmp.dir, { PROMA_TODAY: '2026-12-10' });
+    assert.equal(tick.code, 0, tick.out + tick.err);
+    const check = checkProject(loadProject(tmp.dir));
+    assert.deepEqual(check.findings.filter((f) => f.severity === 'error'), [], name);
+    assert.equal(loadProject(tmp.dir).state.frontmatter.values.last_tick, '2026-12-10');
+  }
+});
