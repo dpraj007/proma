@@ -52,7 +52,8 @@ function gitattributesChanges(root) {
   const file = readIf(root, PATHS.gitattributes);
   if (file && file.text.split('\n').some((l) => l.trim() === GITATTRIBUTES_LINE)) return NO_CHANGES;
   const text = appendLine(file ? file.text : '', GITATTRIBUTES_LINE);
-  return { ...NO_CHANGES, files: [{ path: PATHS.gitattributes, content: serializeText({ ...(file ?? { eol: '\n', bom: false }), text }) }] };
+  const content = serializeText({ ...(file ?? { eol: '\n', bom: false }), text });
+  return { ...NO_CHANGES, files: [{ path: PATHS.gitattributes, content }], added: ['gitattributes'] };
 }
 
 /** Import-file change set; a symlink to AGENTS.md (or out of the repo) is left alone with a note. */

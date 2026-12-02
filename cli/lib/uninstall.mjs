@@ -1,7 +1,10 @@
-// `proma uninstall` planning: the inverse of init. Removes the AGENTS.md block,
-// the `@AGENTS.md` lines, the Gemini settings entries ProMa added, the vendored
-// PROTOCOL.md, the install record, the .gitattributes line and a pre-commit
-// hook that init installed. State files stay unless --purge --yes.
+// `proma uninstall` planning: the inverse of init, limited to what init ADDED
+// (proma/.install.json). It removes the AGENTS.md block, the `@AGENTS.md` lines
+// init added (a pre-existing line is the user's), the Gemini settings entries
+// ProMa added, the vendored PROTOCOL.md and a pre-commit hook init installed.
+// State files stay unless --purge --yes. The `.gitattributes` merge line and the
+// `.gitignore` backup line stay too, because LOG.md and the backups stay (§16);
+// they go only with --purge and only when init added them.
 // Originals that are edited (a hand-edited block, the Gemini settings) are copied
 // to proma/.backup/<stamp>/ first.
 import { readdirSync } from 'node:fs';
@@ -35,18 +38,18 @@ function agentsRemoval(root) {
   return rewrite(PATHS.agents, file, removeBlock(file.text), edited);
 }
 
-function importRemoval(root, path) {
+function importRemoval(root, path, prior) {
   const file = readIf(root, path);
   if (!file || importLinkVerdict(root, path)) return NO_CHANGES;
   const found = findBlock(file.text);
   const unblocked = found && !found.unterminated ? removeBlock(file.text) : file.text;
-  const text = removeLine(unblocked, IMPORT_LINE);
+  const text = wasAdded(prior, `import:${path}`) ? removeLine(unblocked, IMPORT_LINE) : unblocked;
   return text === file.text ? NO_CHANGES : rewrite(path, file, text);
 }
 
-function gitattributesRemoval(root) {
+function gitattributesRemoval(root, prior, purge) {
   const file = readIf(root, PATHS.gitattributes);
-  if (!file || !file.text.split('\n').some((l) => l.trim() === GITATTRIBUTES_LINE)) return NO_CHANGES;
+  if (!purge || !wasAdded(prior, 'gitattributes') || !file || !file.text.split('\n').some((l) => l.trim() === GITATTRIBUTES_LINE)) return NO_CHANGES;
   return rewrite(PATHS.gitattributes, file, removeLine(file.text, GITATTRIBUTES_LINE));
 }
 
@@ -72,7 +75,7 @@ function gitignoreRemoval(root, prior, purge) {
 /** The install record after uninstall: gone with --purge, else only what stays in place (kept lines). */
 function recordChange(root, prior, purge) {
   const existing = readIf(root, INSTALL_RECORD_PATH);
-  const kept = purge ? {} : Object.fromEntries(['gitignore'].filter((k) => prior[k] === true).map((k) => [k, true]));
+  const kept = purge ? {} : Object.fromEntries(['gitattributes', 'gitignore'].filter((k) => prior[k] === true).map((k) => [k, true]));
   if (Object.keys(kept).length === 0) return { ...NO_CHANGES, files: [rm(INSTALL_RECORD_PATH)] };
   const content = serializeInstallRecord(kept);
   return existing && existing.text === content ? NO_CHANGES : { ...NO_CHANGES, files: [{ path: INSTALL_RECORD_PATH, content }] };
@@ -127,9 +130,9 @@ export function planUninstall(root, opts) {
   if (opts.purge && tree.files.length > 0 && !opts.yes) return { error: purgeError(tree.files) };
   const merged = mergeChanges(
     agentsRemoval(root),
-    importRemoval(root, PATHS.claude),
-    importRemoval(root, GEMINI_MD),
-    gitattributesRemoval(root),
+    importRemoval(root, PATHS.claude, prior),
+    importRemoval(root, GEMINI_MD, prior),
+    gitattributesRemoval(root, prior, opts.purge),
     gemini.changes,
     gitignoreRemoval(root, prior, opts.purge),
     hookRemoval(root),

@@ -83,7 +83,7 @@ test('init leaves a .gitignore that already ignores the backups alone and does n
     writeTree(dir, { '.gitignore': '/proma/.backup\n' });
     await call(init, ['App'], dir);
     assert.equal(read(dir, '.gitignore'), '/proma/.backup\n');
-    assert.equal(existsSync(join(dir, 'proma', '.install.json')) && JSON.parse(read(dir, 'proma/.install.json')).gitignore, false);
+    assert.notEqual(JSON.parse(read(dir, 'proma/.install.json')).gitignore, true);
   } finally { cleanup(); }
 });
 

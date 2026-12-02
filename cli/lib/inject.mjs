@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { BLOCK, BUDGETS, PATHS } from './spec.mjs';
 import { serializeText, normalizeEol } from './text.mjs';
 import { linkInfo, sameFile } from './fsx-safe.mjs';
+import { liveMask } from './records.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The shipped `spec/` directory (resolved from this file, not the cwd). */
@@ -19,7 +20,6 @@ const KNOWN_PATH = join(HERE, 'known-blocks.json');
 export const IMPORT_LINE = '@AGENTS.md';
 const START_RE = /^<!-- PROMA:START(?: v(\d+))? -->[ \t]*$/m;
 const END_RE = /^<!-- PROMA:END -->[ \t]*$/m;
-const IMPORT_RE = /^[ \t]*@AGENTS\.md[ \t]*$/m;
 const H1_RE = /^# \S/;
 
 /** The shipped instruction block as LF text without a trailing newline. */
@@ -124,8 +124,12 @@ export function removeBlock(text) {
 
 // --- single-line helpers (CLAUDE.md, GEMINI.md, .gitattributes) --------------
 
-/** True when a line of `text` is exactly `@AGENTS.md`. */
-export const hasImportLine = (text) => IMPORT_RE.test(text);
+/** True when a line of `text` outside code fences and HTML comments is exactly `@AGENTS.md`. */
+export const hasImportLine = (text) => {
+  const lines = text.split('\n');
+  const live = liveMask(lines);
+  return lines.some((l, i) => live[i] && l.trim() === IMPORT_LINE);
+};
 
 /** Append `line`, matching the file's final-newline style so removeLine is its exact inverse. */
 export function appendLine(text, line) {
@@ -133,26 +137,30 @@ export function appendLine(text, line) {
   return `${text}\n${line}`;
 }
 
-/** Drop every line equal (after trim) to `line`. */
+/** Drop every line equal (after trim) to `line`, except lines inside code fences or HTML comments. */
 export function removeLine(text, line) {
-  return text.split('\n').filter((l) => l.trim() !== line).join('\n');
+  const lines = text.split('\n');
+  const live = liveMask(lines);
+  return lines.filter((l, i) => !(live[i] && l.trim() === line)).join('\n');
 }
 
 /**
  * Plan the `@AGENTS.md` import for CLAUDE.md or GEMINI.md.
  * Actions: 'create' (only when `create`), 'append', 'replace' (a PROMA block
  * becomes the single line), 'noop', 'skip' (absent file, `create` false).
+ * `added` is true when this run introduces the `@AGENTS.md` line (uninstall removes only those).
  */
 export function planImport(file, { create }) {
-  if (!file) return create ? { action: 'create', content: `${IMPORT_LINE}\n`, warnings: [] } : untouched('skip');
+  if (!file) return create ? { action: 'create', content: `${IMPORT_LINE}\n`, warnings: [], added: true } : untouched('skip');
   const found = findBlock(file.text);
   if (found && !found.unterminated) {
-    const text = hasImportLine(file.text) ? removeBlock(file.text) : splice(file.text, found, IMPORT_LINE);
-    return { action: 'replace', content: serialize(file, text), warnings: [] };
+    const had = hasImportLine(file.text);
+    const text = had ? removeBlock(file.text) : splice(file.text, found, IMPORT_LINE);
+    return { action: 'replace', content: serialize(file, text), warnings: [], added: !had };
   }
   const warnings = found ? ['an unterminated PROMA block was left in place; remove it by hand.'] : [];
   if (hasImportLine(file.text)) return untouched('noop', warnings);
-  return { action: 'append', content: serialize(file, appendLine(file.text, IMPORT_LINE)), warnings };
+  return { action: 'append', content: serialize(file, appendLine(file.text, IMPORT_LINE)), warnings, added: true };
 }
 
 // --- change sets ---------------------------------------------------------------
@@ -219,5 +227,5 @@ export function importLinkVerdict(root, path) {
 export function importChanges(path, file, create) {
   const plan = planImport(file, { create });
   if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings.map((w) => `${path}: ${w}`) };
-  return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`) };
+  return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`), added: plan.added ? [`import:${path}`] : [] };
 }
