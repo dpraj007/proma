@@ -7,6 +7,7 @@ import init from '../../cli/commands/init.mjs';
 import { loadProject } from '../../cli/lib/project.mjs';
 import { renderViews } from '../../cli/lib/render.mjs';
 import { shippedBlock } from '../../cli/lib/inject.mjs';
+import { checkProject } from '../../cli/lib/check/index.mjs';
 import { tempDir, writeTree, fixture, PROTOCOL_PATH } from './_helpers.mjs';
 
 const TODAY = '2026-12-02';
@@ -102,7 +103,15 @@ test('a fresh init renders to exactly its committed views', async () => {
   } finally { cleanup(); }
 });
 
-test.todo('a fresh init passes `proma check` once the check command exists');
+test('a fresh init passes `proma check` with no findings', async () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    assert.equal((await run(['Demo', 'demo project', '--agent', 'claude/opus-5.5'], dir)).code, 0);
+    const result = checkProject(loadProject(dir), { strict: true });
+    assert.deepEqual(result.findings, []);
+    assert.equal(result.ok, true);
+  } finally { cleanup(); }
+});
 
 test('refuses when proma/STATE.md exists, and --force re-scaffolds with .bak copies', async () => {
   const { dir, cleanup } = tempDir();

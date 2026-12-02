@@ -31,3 +31,4 @@ jobs:
         run: |
           node cli/proma.mjs --version
           node cli/proma.mjs render --check --root test/fixtures/v2-valid
+          node cli/proma.mjs check --strict --branch feature/ci --root test/fixtures/v2-valid
