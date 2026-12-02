@@ -190,9 +190,9 @@ Run at the start of every session, in this order. Do not write anything before s
 
 The tick runs when `last_tick` is before today, or on request. It is mostly mechanical (`proma tick`). It MUST be idempotent within a day and MUST NOT commit. Steps:
 
-1. **Apply answers** as in §10, if boot has not.
+1. **Mark answers.** Set each `open` IN whose answer exists (§10) to `answered` with `answered: <today>`, and log `answered`. Acting on the answer is the judgment half of §10's "apply": the agent running the tick does it right after the tick, as boot does.
 2. **Clean references.** Remove every `done`/`cancelled` TASK and every `answered`/`resolved` IN from all `blocked_by` lists; a `blocked` task whose list becomes `none` becomes `open`.
-3. **Resolve.** Set each `answered` IN to `resolved` and set its `closed` to today.
+3. **Resolve.** Set each IN that was already `answered` when this tick started to `resolved`, and set its `closed` to today. An item marked in step 1 stays `answered` until the next tick, so an agent sees it and acts on it first.
 4. **Archive.** Move every terminal record whose `closed` is on or before today minus 7 days into `archive/YYYY-MM.md`, where `YYYY-MM` is the month of its `closed` date. Move the records verbatim, ordered by `closed` then ID, append to the file, create it with the H1 `# Archive — YYYY-MM` when new, and remove the record from its live file. Records in `archive/` MUST be terminal and are never edited. ADRs are never archived.
 5. **Flag stale inbox.** For each `open` IN, age = today − `opened`: 7 or more days → `flag: red`, 3 to 6 → `flag: yellow`, otherwise remove the field. Only `open` items are flagged.
 6. **Flag stale tasks.** An `in_progress` task is stale when 7 or more days have passed since its newest LOG line naming it (or its `opened` date if there is none). Set `flag: yellow` on stale tasks; remove `flag` from every other task.
@@ -277,7 +277,7 @@ Grammar: `^- (\d{4}-\d{2}-\d{2}) \[(\S+)\] (\S+) ([a-z-]+) — (.+)$`: date, age
 An agent with no human in the session (CI, a cloud agent such as Jules, `codex exec`) is unattended. It MUST:
 
 - work and commit on its task branch only, never on the default branch;
-- use provisional IDs for everything it creates (§7);
+- use provisional IDs for everything it creates (§7). Epics have no provisional form, so it MUST NOT create an epic: it files an IN (`gate: decision`) proposing one;
 - never wait on INBOX: file IN items, list them in the PR body, and continue with another task or stop;
 - not edit STATE.md. Put the Handoff (agent, task, state, next, uncommitted) and a summary of ProMa changes (new IDs, status changes, open IN items) in the PR body; an interactive agent applies it to STATE after the merge;
 - run the tick only when overdue and when it is editing `proma/` anyway.

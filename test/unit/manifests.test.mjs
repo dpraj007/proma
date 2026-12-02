@@ -183,7 +183,7 @@ test('npm pack ships what the CLI needs at runtime and nothing else', { skip: pr
   const r = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: REPO, encoding: 'utf8', shell: process.platform === 'win32' });
   assert.equal(r.status, 0, r.stderr);
   const paths = JSON.parse(r.stdout)[0].files.map((f) => f.path);
-  for (const needed of ['cli/proma.mjs', 'cli/lib/spec.mjs', 'spec/PROTOCOL.md', 'spec/agents-block.md', 'spec/templates/STATE.md', 'package.json', 'LICENSE', 'hooks/hooks.json', 'hooks.json', '.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'gemini-extension.json']) {
+  for (const needed of ['cli/proma.mjs', 'cli/lib/spec.mjs', 'spec/PROTOCOL.md', 'spec/agents-block.md', 'spec/templates/STATE.md', 'package.json', 'LICENSE', 'hooks/hooks.json', 'hooks.json', '.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'gemini-extension.json', 'context/PROMA.md', 'rules/AGENTS.md', 'skills/proma-boot/SKILL.md']) {
     assert.ok(paths.includes(needed), `${needed} missing from the tarball`);
   }
   const stray = paths.filter((p) => /^(test|docs|scripts|\.github)\//.test(p) || p.endsWith('.test.mjs'));

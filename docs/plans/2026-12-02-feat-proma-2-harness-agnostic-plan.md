@@ -234,7 +234,7 @@ If `proma/` does not exist, do nothing unless the user asks to set up ProMa.
 
 | Command | Behavior |
 |---|---|
-| `proma init [name] [desc] [--gemini] [--gemini-md] [--no-hooks]` | Scaffolds `proma/` from the templates and copies in PROTOCOL.md. Writes the block, the CLAUDE.md stub, Gemini settings (D2) and `.gitattributes`. Offers to install the pre-commit hook, only if none exists; otherwise prints a snippet. Lists every file touched. |
+| `proma init [name] [desc] [--agent <id>] [--claude] [--gemini] [--gemini-md] [--pre-commit] [--force] [--nested]` | Scaffolds `proma/` from the templates and copies in PROTOCOL.md. Writes the block, the CLAUDE.md stub, Gemini settings (D2) and `.gitattributes`. Installs the pre-commit hook with `--pre-commit`, only if none exists. Lists every file touched. |
 | `proma check [--strict] [--json]` | Schema, enums, ID format and uniqueness (live and archive), reference resolution, legal transitions, no `EPIC-` in `blocked_by`, provisional IDs on the default branch, budgets, protocol-version skew, view freshness. Exit 1 on errors; warnings don't fail without `--strict`. Messages give `file:line`. |
 | `proma next-id <TASK\|EPIC\|IN\|ADR>` | Prints the next final ID. |
 | `proma render [--check]` | Regenerates `TODO.md` and `PROGRESS.md` deterministically. |
