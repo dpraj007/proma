@@ -1,0 +1,277 @@
+# Lighthouse
+
+Firmware and telemetry for a small network of coastal weather stations.
+
+## Build
+- `make firmware` builds the station image; `make test` runs the host-side tests.
+- Station code is C99; tooling is Python 3.11.
+
+## Hardware notes
+- Hardware note 0001: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0002: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0003: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0004: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0005: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0006: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0007: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0008: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0009: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0010: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0011: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0012: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0013: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0014: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0015: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0016: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0017: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0018: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0019: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0020: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0021: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0022: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0023: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0024: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0025: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0026: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0027: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0028: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0029: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0030: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0031: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0032: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0033: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0034: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0035: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0036: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0037: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0038: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0039: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0040: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0041: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0042: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0043: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0044: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0045: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0046: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0047: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0048: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0049: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0050: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0051: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0052: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0053: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0054: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0055: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0056: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0057: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0058: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0059: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0060: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0061: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0062: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0063: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0064: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0065: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0066: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0067: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0068: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0069: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0070: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0071: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0072: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0073: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0074: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0075: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0076: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0077: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0078: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0079: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0080: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0081: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0082: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0083: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0084: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0085: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0086: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0087: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0088: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0089: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0090: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0091: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0092: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0093: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0094: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0095: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0096: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0097: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0098: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0099: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0100: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0101: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0102: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0103: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0104: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0105: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0106: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0107: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0108: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0109: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0110: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0111: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0112: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0113: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0114: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0115: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0116: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0117: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0118: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0119: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0120: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0121: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0122: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0123: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0124: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0125: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0126: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0127: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0128: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0129: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0130: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0131: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0132: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0133: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0134: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0135: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0136: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0137: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0138: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0139: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0140: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0141: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0142: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0143: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0144: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0145: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0146: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0147: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0148: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0149: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0150: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0151: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0152: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0153: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0154: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0155: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0156: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0157: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0158: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0159: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0160: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0161: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0162: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0163: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0164: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0165: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0166: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0167: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0168: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0169: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0170: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0171: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0172: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0173: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0174: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0175: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0176: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0177: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0178: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0179: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0180: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0181: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0182: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0183: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0184: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0185: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0186: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0187: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0188: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0189: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0190: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0191: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0192: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0193: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0194: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0195: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0196: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0197: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0198: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0199: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0200: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0201: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0202: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0203: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0204: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0205: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0206: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0207: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0208: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0209: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0210: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0211: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0212: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0213: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0214: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0215: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0216: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0217: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0218: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0219: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0220: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0221: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0222: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0223: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0224: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0225: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0226: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0227: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0228: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0229: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0230: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0231: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0232: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0233: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0234: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0235: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0236: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0237: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0238: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0239: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0240: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0241: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0242: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0243: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0244: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0245: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0246: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0247: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0248: the pier station keeps its mast bolts torqued to the documented value.
+- Hardware note 0249: the pier station keeps its mast bolts torqued to the documented value.
+
+<!-- PROMA:START v2 -->
+## ProMa — project management (protocol 2.0)
+Work here is tracked in `proma/` (markdown). Read `proma/PROTOCOL.md` before editing anything in `proma/`.
+**Every session, before other work (PROTOCOL §8):**
+1. Run `date +%F`; if in git, run `git status --porcelain -- proma/` first; read `proma/STATE.md`.
+2. If `## Handoff` says `mid-edit`, or another agent left uncommitted `proma/` changes, ask the human before resuming.
+3. Apply answered items in `proma/INBOX.md`. If `last_tick` is before today, run the tick (`proma tick`, or PROTOCOL §9 by hand).
+4. Pick the highest-priority task with `status: open` and `blocked_by: none`.
+**Rules:** every task has an epic · 3 failed attempts → ADR · cut scope before slipping · batch questions to the human in INBOX · views are derived (`proma render`) · update `## Handoff` and `last_agent` at every checkpoint.
+**Git:** never commit without the human's OK in this session; add the trailer `Proma-Agent: <harness>/<model>`.
+**Unattended** (no human)? Task branch only, provisional IDs, state in the PR body (PROTOCOL §17).
+**Tools:** `proma <cmd>` or `npx -y proma-cli <cmd>`; otherwise follow PROTOCOL by hand.
+If `proma/` does not exist, do nothing unless asked to set up ProMa.
+<!-- PROMA:END -->
+
+## Style
+- Keep sensor drivers free of heap allocation.
+- Every uplink message is versioned; never change a frame without bumping it.

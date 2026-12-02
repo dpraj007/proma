@@ -1,0 +1,7 @@
+{
+  "rule": "bad-blocked-by",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 27,
+  "message": "IN-004 | TASK-004"
+}

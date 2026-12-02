@@ -1,0 +1,7 @@
+{
+  "rule": "log-malformed",
+  "severity": "warning",
+  "file": "proma/LOG.md",
+  "line": 18,
+  "message": "- 2026-12-02 codex finished the backoff work"
+}

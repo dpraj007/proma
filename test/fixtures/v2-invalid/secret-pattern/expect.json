@@ -1,0 +1,7 @@
+{
+  "rule": "secret-pattern",
+  "severity": "warning",
+  "file": "proma/BACKLOG.md",
+  "line": 37,
+  "message": "- summary: Write the ops-facing page; the test rig used api_"
+}

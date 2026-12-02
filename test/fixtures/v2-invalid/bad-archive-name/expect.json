@@ -1,0 +1,7 @@
+{
+  "rule": "bad-archive-name",
+  "severity": "warning",
+  "file": "proma/archive/november.md",
+  "line": 0,
+  "message": "archive/november.md"
+}

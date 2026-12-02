@@ -1,0 +1,7 @@
+{
+  "rule": "dangling-ref",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 33,
+  "message": "epic EPIC-09"
+}

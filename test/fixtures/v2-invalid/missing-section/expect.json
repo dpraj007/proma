@@ -1,0 +1,7 @@
+{
+  "rule": "missing-section",
+  "severity": "error",
+  "file": "proma/INBOX.md",
+  "line": 68,
+  "message": "IN-007 missing Question"
+}

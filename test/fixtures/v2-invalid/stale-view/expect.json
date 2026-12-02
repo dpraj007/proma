@@ -1,0 +1,7 @@
+{
+  "rule": "stale-view",
+  "severity": "warning",
+  "file": "proma/TODO.md",
+  "line": 0,
+  "message": "TODO.md"
+}

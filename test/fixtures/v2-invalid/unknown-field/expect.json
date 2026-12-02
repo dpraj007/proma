@@ -1,0 +1,7 @@
+{
+  "rule": "unknown-field",
+  "severity": "warning",
+  "file": "proma/BACKLOG.md",
+  "line": 37,
+  "message": "reviewer"
+}

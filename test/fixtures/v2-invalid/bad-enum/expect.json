@@ -1,0 +1,7 @@
+{
+  "rule": "bad-enum",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 32,
+  "message": "status=started"
+}

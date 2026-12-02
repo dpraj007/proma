@@ -1,0 +1,7 @@
+{
+  "rule": "record-in-wrong-file",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 57,
+  "message": "IN-008 in BACKLOG.md"
+}

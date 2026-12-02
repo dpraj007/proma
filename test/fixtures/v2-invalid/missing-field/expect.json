@@ -1,0 +1,7 @@
+{
+  "rule": "missing-field",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 31,
+  "message": "TASK-006 missing epic"
+}

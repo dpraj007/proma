@@ -1,0 +1,7 @@
+{
+  "rule": "bad-date",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 36,
+  "message": "opened"
+}

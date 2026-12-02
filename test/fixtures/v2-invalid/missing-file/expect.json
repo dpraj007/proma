@@ -1,0 +1,7 @@
+{
+  "rule": "missing-file",
+  "severity": "error",
+  "file": "proma/LOG.md",
+  "line": 0,
+  "message": "missing LOG.md"
+}

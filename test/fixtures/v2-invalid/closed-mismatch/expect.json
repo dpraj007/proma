@@ -1,0 +1,7 @@
+{
+  "rule": "closed-mismatch",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 31,
+  "message": "TASK-006"
+}

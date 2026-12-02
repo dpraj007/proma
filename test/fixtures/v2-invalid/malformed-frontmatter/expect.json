@@ -1,0 +1,7 @@
+{
+  "rule": "malformed-frontmatter",
+  "severity": "error",
+  "file": "proma/STATE.md",
+  "line": 1,
+  "message": "no frontmatter"
+}

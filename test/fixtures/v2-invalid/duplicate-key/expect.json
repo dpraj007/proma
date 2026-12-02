@@ -1,0 +1,7 @@
+{
+  "rule": "duplicate-key",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 35,
+  "message": "dup key priority"
+}

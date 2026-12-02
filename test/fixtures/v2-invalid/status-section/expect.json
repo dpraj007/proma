@@ -1,0 +1,7 @@
+{
+  "rule": "status-section",
+  "severity": "warning",
+  "file": "proma/BACKLOG.md",
+  "line": 57,
+  "message": "unexpected ## heading: ## Completed"
+}

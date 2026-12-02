@@ -1,0 +1,7 @@
+{
+  "rule": "block-missing",
+  "severity": "warning",
+  "file": "AGENTS.md",
+  "line": 0,
+  "message": "no block"
+}

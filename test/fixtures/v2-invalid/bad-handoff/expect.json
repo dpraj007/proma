@@ -1,0 +1,7 @@
+{
+  "rule": "bad-handoff",
+  "severity": "error",
+  "file": "proma/STATE.md",
+  "line": 17,
+  "message": "state"
+}

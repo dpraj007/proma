@@ -1,0 +1,7 @@
+{
+  "rule": "archive-non-terminal",
+  "severity": "error",
+  "file": "proma/archive/2026-11.md",
+  "line": 3,
+  "message": "IN-001"
+}

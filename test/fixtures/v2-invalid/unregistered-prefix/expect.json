@@ -1,0 +1,7 @@
+{
+  "rule": "unregistered-prefix",
+  "severity": "warning",
+  "file": "proma/observations.md",
+  "line": 3,
+  "message": "OBS-001"
+}

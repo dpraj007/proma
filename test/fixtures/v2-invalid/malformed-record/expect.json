@@ -1,0 +1,7 @@
+{
+  "rule": "malformed-record",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 48,
+  "message": "bad heading: ### TASK-008 - Publish the station status page"
+}

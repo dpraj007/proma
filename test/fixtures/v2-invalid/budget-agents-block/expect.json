@@ -1,0 +1,7 @@
+{
+  "rule": "budget-agents-block",
+  "severity": "warning",
+  "file": "AGENTS.md",
+  "line": 0,
+  "message": "23402"
+}

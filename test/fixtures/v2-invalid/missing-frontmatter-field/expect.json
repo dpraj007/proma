@@ -1,0 +1,7 @@
+{
+  "rule": "missing-frontmatter-field",
+  "severity": "error",
+  "file": "proma/STATE.md",
+  "line": 1,
+  "message": "tick_count"
+}

@@ -1,0 +1,7 @@
+{
+  "rule": "epic-in-blocked-by",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 27,
+  "message": "EPIC-03"
+}

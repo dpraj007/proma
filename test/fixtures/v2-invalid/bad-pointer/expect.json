@@ -1,0 +1,7 @@
+{
+  "rule": "bad-pointer",
+  "severity": "error",
+  "file": "proma/STATE.md",
+  "line": 5,
+  "message": "TASK-008"
+}

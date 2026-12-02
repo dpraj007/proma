@@ -1,0 +1,7 @@
+{
+  "rule": "bad-agent",
+  "severity": "warning",
+  "file": "proma/STATE.md",
+  "line": 9,
+  "message": "Codex GPT 5.5"
+}

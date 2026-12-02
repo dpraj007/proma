@@ -1,0 +1,7 @@
+{
+  "rule": "dangling-blocked-by",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 27,
+  "message": "TASK-099"
+}
