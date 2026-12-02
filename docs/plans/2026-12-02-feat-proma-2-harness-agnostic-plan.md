@@ -337,11 +337,11 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 - [x] CI with GitHub Actions: `node --test --experimental-test-coverage` on a Windows, Ubuntu and macOS matrix with Node 18, 20 and 22, plus `proma check` against the fixtures.
 - **Exit:** ≥80% line coverage on `cli/lib`, every file ≤400 lines, zero entries in `dependencies`.
 - ✅ **Result (2026-12-02):** 460 tests, ~99.9% line coverage, zero dependencies. A fresh `init` and a `tick` both pass `check --strict`. Also added: the `render` command and the command dispatcher.
-- [ ] Follow-up: move the `.bak` copies that `init`/`upgrade` leave next to user files (e.g. `AGENTS.md.bak`) into `proma/.backup/<timestamp>/`, so they are not committed by accident.
+- [x] Follow-up: the `.bak` copies that `init`/`upgrade` left next to user files (e.g. `AGENTS.md.bak`) now go into `proma/.backup/<timestamp>/`, which `init` adds to `.gitignore`.
 
 #### Phase 4 — `migrate` and `finalize-ids`
-- [ ] `migrate --dry-run` writes `proma/MIGRATION-REPORT.md`: every transform and every unparseable value.
-- [ ] `migrate --write` copies `proma/` to `proma/.v1-backup-<date>/` and then normalizes:
+- [x] `migrate --dry-run` writes `proma/MIGRATION-REPORT.md`: every transform and every unparseable value.
+- [x] `migrate --write` copies `proma/` to `proma/.v1-backup-<date>/` and then normalizes:
   - The first status token becomes the enum value and the rest goes to `note:`.
   - Status wins over section.
   - Field names are renamed (`Date opened`/`Opened` → `opened`, `started` → `task_started`, `stale: true` → `flag`).
@@ -353,12 +353,14 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
   - Unparseable values go verbatim under `## Unmigrated`.
   - PROTOCOL.md is copied in, `protocol: 2.0` is set, and the CLAUDE.md block moves to AGENTS.md.
   - Then it runs `check`.
-- [ ] Migration is idempotent per `protocol:` value. A second run is a no-op.
-- [ ] `finalize-ids`: maps provisional IDs to final ones in creation order, rewrites references, and renames ADR files.
-- [ ] A local-only test runs against **copies** of the real projects through `PROMA_REAL_FIXTURES=<dir>` (D12), and is skipped in CI.
+- [x] Migration is idempotent per `protocol:` value. A second run is a no-op.
+- [x] `finalize-ids`: maps provisional IDs to final ones in creation order, rewrites references, and renames ADR files.
+- [x] A local-only test runs against **copies** of the real projects through `PROMA_REAL_FIXTURES=<dir>` (D12), and is skipped in CI.
 - **Exit:**
   - The `v1-drifty` and `v1-clean` fixtures migrate to `check`-clean output, with every value kept in a field, `note:` or `## Unmigrated`.
   - Local runs on copies of both real v1 projects succeed with no data loss (diff reviewed by the user).
+
+- ✅ **Result (2026-12-02):** `migrate` (lossless property test, mutation-tested with ~1,000 runs, 5 data-loss bugs fixed) and `finalize-ids` are merged. Real-project copies after the merge: the clean project: check `ok`; the drifted project: `0 errors, 3 warnings` (unmigrated content); both tick cleanly afterwards. The code-review and security-review findings are fixed (`fix-write`, `fix-parse`).
 
 #### Phase 5 — Skills and context rewrite
 - [ ] `skills/<x>` becomes `skills/proma-<x>`, with `name:` matching the folder and a neutral `description:`. There is no `$ARGUMENTS` ("the user's request") and no Claude-only frontmatter.
