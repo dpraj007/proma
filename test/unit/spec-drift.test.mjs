@@ -27,9 +27,8 @@ test('section 6 transition table equals TRANSITIONS', () => {
   for (const [record, cell] of rows) {
     const parsed = {};
     for (const clause of cell.split(';')) {
-      const chain = ticks(clause.replace(/→/g, ' ')).length ? clause.trim() : '';
-      const parts = chain.split('→').map((p) => p.trim());
-      // "a→b/c" is a fan-out; "a→b→c" is a chain
+      // "a→b/c" is a fan-out; "a→b→c" is a chain (each hop has one target)
+      const parts = clause.split("→").map((p) => p.trim());
       if (parts.length === 2) {
         parsed[ticks(parts[0])[0]] = ticks(parts[1]);
       } else {

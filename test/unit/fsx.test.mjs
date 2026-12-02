@@ -162,3 +162,19 @@ test('an empty write set is a no-op', () => {
     t.cleanup();
   }
 });
+
+test('a failed backup aborts before any file changes', () => {
+  const t = tempDir();
+  try {
+    writeFileSync(join(t.dir, 'a.md'), 'old');
+    mkdirSync(join(t.dir, 'a.md.bak')); // copyFile onto a directory fails
+    assert.throws(
+      () => writeAll(t.dir, [{ path: 'a.md', content: 'new' }], { backup: true }),
+      (e) => e.code === 'E_WRITE' && e.details.failed === 'a.md' && e.details.changed.length === 0,
+    );
+    assert.equal(readFileSync(join(t.dir, 'a.md'), 'utf8'), 'old');
+    assert.equal(all(t.dir).some((p) => p.endsWith('.tmp')), false);
+  } finally {
+    t.cleanup();
+  }
+});
