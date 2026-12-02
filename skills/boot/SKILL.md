@@ -34,15 +34,18 @@ Also extract **PROJECT_NAME** from the first heading (`# STATE — <name>`).
 
 ### b. Consume answered INBOX items
 
-Read `proma/INBOX.md`. For each item in the `## Open` section:
+Read `proma/INBOX.md`. For each item in the `## Open` section whose `- **Status:**` is `pending` **or** `answered`:
 
-1. Check if the `#### Answer` section contains any content other than the HTML comment placeholder `<!-- Fill in your answer here -->`.
-2. If the answer **has content**:
-   - Change that item's `- **Status:** pending` to `- **Status:** resolved`
+1. Look at the content of the item's `#### Answer` section. Ignore (treat as empty) any of these placeholders and any whitespace:
+   - `<!-- Fill in your answer here -->` (current placeholder)
+   - `<!-- Human fills in here -->` (legacy placeholder from ProMa 1.0.0 — treat identically for backward compatibility)
+   An answer is **real** only if some other non-whitespace content remains.
+2. If the answer is **real**:
+   - Change that item's `- **Status:** pending` (or `- **Status:** answered`) to `- **Status:** resolved`
    - Move the entire item block from `## Open` to `## Resolved` in INBOX.md
    - Open `proma/BACKLOG.md` and find any TASK whose `blocked_by:` field lists this IN item's ID
    - In those TASKs: change `- **blocked_by:** <IN-ID>` to `- **blocked_by:** (none)` and change `- **status:** blocked` to `- **status:** open` (if the status was `blocked`)
-3. If the answer **has no content**: leave the item as-is.
+3. If the answer is **empty** (only a placeholder and/or whitespace): leave the item as-is. This applies even if the item says `Status: answered` — never resolve an item that has no real answer.
 
 Write the updated INBOX.md and BACKLOG.md back to disk.
 

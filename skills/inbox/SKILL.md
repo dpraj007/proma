@@ -43,7 +43,7 @@ Use this subcommand when the agent needs a human decision before proceeding.
 <A single, specific question.>
 
 #### Answer
-<!-- Human fills in here -->
+<!-- Fill in your answer here -->
 ```
 
 4. If `blocking:` references a TASK:
