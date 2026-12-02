@@ -12,15 +12,11 @@ ProMa is a Claude Code plugin that gives any project persistent, cross-session p
 claude --plugin-dir /path/to/proma
 ```
 
-### Activate for Every Session
+### How activation works
 
-**Start Claude Code with `@proma` to have Claude act as your project manager for the entire session:**
+Run `/proma:boot` once in a project. It writes a ProMa block into the project's `CLAUDE.md` (between `<!-- PROMA:START -->` and `<!-- PROMA:END -->` sentinels), and Claude Code loads `CLAUDE.md` at the start of every session, so the PM persona and the daily-tick reminder persist across sessions. Re-run `/proma:boot` whenever you want to refresh the block or consume answered inbox items.
 
-```bash
-claude @proma
-```
-
-This loads the PM persona automatically at session start — no need to manually run `/proma:boot` each time. The full project context (epics, tasks, open inbox items, last tick) is injected immediately, so Claude is PM-brained from the first message.
+If the daily tick is overdue, a SessionStart hook adds a reminder to Claude's context so it suggests running `/proma:tick` before new work.
 
 ---
 
@@ -29,27 +25,25 @@ This loads the PM persona automatically at session start — no need to manually
 1. `/proma:init` — scaffold the `proma/` directory in your project
 2. Answer **IN-001** in `proma/INBOX.md` (project scope and goals)
 3. `/proma:boot` — activate the PM persona and inject context into `CLAUDE.md`
-4. **Going forward, skip steps 2–3:** just start every session with `claude @proma`
+4. Going forward, just start a normal session; the `CLAUDE.md` block keeps the PM persona active. Run `/proma:boot` again to consume inbox answers and refresh context.
 
 ---
 
 ## Usage
 
-Two workflows — pick the right one for where you are:
-
 **First time (new project):**
 ```
 /proma:init          # scaffold proma/ directory
 # answer IN-001 in proma/INBOX.md
-/proma:boot          # activate PM persona
+/proma:boot          # activate PM persona (once)
 ```
 
 **Every session after that:**
 ```bash
-claude @proma        # PM persona loads automatically — just start working
+claude               # the CLAUDE.md block persists; run /proma:boot to consume new inbox answers
 ```
 
-That's it. `@proma` is the on-ramp. Everything else is driven by `/proma:*` commands from inside the session.
+Everything else is driven by `/proma:*` commands from inside the session.
 
 ---
 
@@ -87,7 +81,7 @@ Skills manage all state transitions. Users interact exclusively through `/proma:
 
 A **SessionStart hook** (`hooks/tick-check.js`) fires automatically when Claude Code opens. It reads `proma/STATE.md`, checks the `**last_tick:**` field, and emits a notification if the daily sweep is overdue — keeping the backlog honest without any user action.
 
-`CLAUDE.md` injection uses sentinel comments (`<!-- proma:start -->` / `<!-- proma:end -->`) so the PM persona block can be updated idempotently across sessions without duplicating content.
+`CLAUDE.md` injection uses sentinel comments (`<!-- PROMA:START -->` / `<!-- PROMA:END -->`) so the PM persona block can be updated idempotently across sessions without duplicating content.
 
 ---
 
