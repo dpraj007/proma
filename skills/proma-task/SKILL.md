@@ -1,131 +1,44 @@
 ---
-description: "Create, list, update, or close tasks in ProMa. Manages TASK-NNN items in proma/BACKLOG.md. Accepts subcommands: create, list, update, close. Use when: 'create task', 'add task', 'list tasks', 'update task', 'close task', 'mark task done', 'task status'."
+name: proma-task
+description: "Create, list, update or close tasks (TASK records in proma/BACKLOG.md) in a ProMa project. Use when the user wants to add a task, see the backlog, change a task's status, priority or blockers, or mark a task done or cancelled."
 ---
 
-# /proma:task
+# proma-task
 
-Manage TASK-NNN items in the ProMa project backbone. Parse `$ARGUMENTS` to determine the subcommand. If no subcommand is given, default to `list`.
+Manage tasks. Record grammar and fields: PROTOCOL §3 and §4; statuses, priorities and legal transitions: §6; IDs: §7. Take the subcommand (`create`, `list`, `update`, `close`) from the user's request; default to `list`.
 
----
+**Tools.** Use `proma <cmd>`; if it is not installed use `npx -y proma-cli <cmd>`; if neither runs, do the step by hand following PROTOCOL (below, `proma` means whichever worked). Your agent id is `<harness>/<model>` (§15). Today's date comes from `date +%F`, never a guess.
 
-## Subcommand: create
+If `proma/STATE.md` is missing, stop and offer the proma-init skill. Edit records in place; do not reorder or reformat records you are not changing (§3).
 
-1. Ask the user for the following fields (prompt for each that is missing from `$ARGUMENTS`):
-   - **title** — short imperative description
-   - **priority** — P0, P1 (default), P2, or P3
-   - **time estimate** — e.g. 2h, 1d, 3d
-   - **epic** — EPIC-NN this task belongs to (can be `none`)
-   - **rationale / description** — what this task accomplishes and why
+## create
 
-2. Determine the next TASK ID:
-   - Grep `proma/BACKLOG.md` and every file under `proma/archive/` for patterns matching `TASK-\d+`.
-   - Take the maximum number found and add 1. If no existing tasks are found, start at `TASK-001`.
-   - Zero-pad to three digits (e.g. `TASK-007`).
+1. Ask for what the request lacks: title, **epic** (required: there are no tasks without an epic, §4; if none fits, use the proma-epic skill first), priority (default `normal`), a one-line `summary`, and what blocks it, if anything.
+2. Mint the ID: `proma next-id TASK`. By hand: the highest `TASK-` number in BACKLOG.md, `archive/` and `decisions/` plus 1, written in the same edit that creates the record (§7). Unattended agents use `proma next-id TASK --provisional` (§17).
+3. Append the record at the end of `proma/BACKLOG.md` (§3, §4) with `status: open`, or `blocked` when `blocked_by` names an ID, and `opened: <today>`. `blocked_by` takes `none` or `TASK-`/`IN-` IDs, never an `EPIC-` ID (§4): point at the epic's gate task or an IN item instead.
+4. Log `opened` in `proma/LOG.md` (§14). Run `proma render`, then `proma check`.
 
-3. Append the new item to `proma/BACKLOG.md` under the `## Active` section using this exact format:
+## list
 
-```markdown
-### TASK-NNN — <title>
-- **priority:** critical | high | normal | low
-- **status:** open
-- **epic:** EPIC-NN
-- **blocked_by:** (none)
-- **created:** YYYY-MM-DD
-- **completed:** (empty)
-- **summary:** <rationale/description>
-- **outcome:** (filled on completion)
-```
+Read-only. Use the views if they are fresh (`proma render --check` exits 0), else read BACKLOG.md directly: `proma/TODO.md` `## Agent queue` has the open work (§13). Apply filters from the request (epic, status, priority); by default hide `done` and `cancelled`. Show ID, title, priority, status, epic and blocked_by, then a count line per status.
 
-   Priority mapping:
-   - P0 → `critical`
-   - P1 → `high`
-   - P2 → `normal`
-   - P3 → `low`
+## update
 
-4. Update `proma/TODO.md` — add a row to the **Agent Queue** table with at minimum: ID, title, priority, epic, and status.
+1. Find the record. Changes are allowed on `status`, `priority`, `blocked_by`, `summary`, `note` and `epic`.
+2. A status change must be a legal transition (§6): `open` to `in_progress`, `blocked` or `cancelled`; `in_progress` to `done`, `blocked`, `open` or `cancelled`; `blocked` to `open` or `cancelled`. Refuse anything else, and never reopen a `done` or `cancelled` task: create a new one.
+3. `blocked` needs `blocked_by` other than `none`; a task whose blockers are all gone goes back to `open`.
+4. Starting work (`in_progress`): set STATE `current_task`, `task_started` and `last_agent`, and log `started` (§8.7).
+5. Log the change (`blocked`, `unblocked`, `cancelled` or `note`), refresh the Handoff (§5), then `proma render` and `proma check`.
 
-5. Report to the user:
-   > "Created TASK-NNN: <title>"
+## close
 
----
+1. Ask the user for a one-line `outcome`, or take it from the work just done (never include secrets, §20).
+2. Set `status: done` (or `cancelled` with the reason in `outcome`), `closed: <today>` and `outcome`. Leave the record in BACKLOG.md; the tick archives it (§9).
+3. If it is STATE `current_task`, set `current_task` and `task_started` to `none`. Log `closed`. Update `## Handoff` with the next step (§5).
+4. Check the epic (§11): if every box in its `#### Exit criteria` is checked and every task of the epic is terminal, tell the user and offer to file the signoff with the proma-epic skill.
+5. `proma render`, `proma check`.
 
-## Subcommand: list
+## Rules
 
-1. Read `proma/BACKLOG.md`.
-
-2. Parse all TASK-NNN items (both `## Active` and `## Completed` sections).
-
-3. Apply optional filters from `$ARGUMENTS`:
-   - `--epic EPIC-NN` — show only tasks belonging to that epic
-   - `--status open|blocked|done|in_progress` — show only tasks in that status
-   - Default (no filters): show all items whose status is **not** `done`.
-
-4. Render results as a Markdown table:
-
-   | ID | Title | Priority | Status | Epic | Blocked By |
-   |----|-------|----------|--------|------|------------|
-   | TASK-NNN | ... | ... | ... | ... | ... |
-
-5. Below the table, print a count summary line:
-   > "X open, Y in_progress, Z blocked, W done"
-
----
-
-## Subcommand: update
-
-1. Parse the target TASK ID (e.g. `TASK-007`) from `$ARGUMENTS`.
-
-2. If the ID is not in `$ARGUMENTS`, ask the user which task to update.
-
-3. Ask the user what field(s) to update. Supported fields:
-   - `status` — see valid transitions below
-   - `priority` — P0–P3 (apply the same mapping as in `create`)
-   - `blocked_by` — TASK-NNN or IN-NNN causing the block, or `(none)` to clear
-   - `summary` — free-text description update
-
-4. Valid status transitions (reject any other transition with an explanation):
-   - `open` → `in_progress`, `blocked`
-   - `in_progress` → `done`, `blocked`, `open`
-   - `blocked` → `open` (only when the blocker is resolved / cleared)
-
-5. Update the matching `### TASK-NNN` block in `proma/BACKLOG.md` in-place.
-
-6. If status changed **to** `in_progress`:
-   - Update `proma/STATE.md` — set `current_task:` to this TASK ID.
-
-7. Update `proma/TODO.md` to reflect the new status.
-
-8. Report to the user:
-   > "Updated TASK-NNN: <field> → <new value>"
-
----
-
-## Subcommand: close
-
-1. Parse the target TASK ID from `$ARGUMENTS`. If absent, ask the user.
-
-2. Ask the user for an **outcome summary** — one or two sentences describing what was delivered or decided.
-
-3. In `proma/BACKLOG.md`:
-   - Set `status: done`
-   - Set `completed: YYYY-MM-DD` (today's date)
-   - Fill `outcome:` with the user-supplied summary
-   - Move the entire `### TASK-NNN` block from `## Active` to `## Completed`
-
-4. In `proma/STATE.md`:
-   - If `current_task:` matches this TASK ID, clear it (set to `(none)` or remove the value).
-   - Append an entry to the **Progress Log** section:
-     > `YYYY-MM-DD — Closed TASK-NNN: <title>. <outcome summary>`
-
-5. Check epic exit criteria:
-   - Identify the task's `epic:` field.
-   - Read the corresponding EPIC in `proma/BACKLOG.md` or `proma/epics/`.
-   - If all tasks under that epic are now `done` and the epic's exit criteria appear satisfied, suggest to the user:
-     > "All tasks under EPIC-NN are complete. Consider filing an IN item to request human sign-off on epic closure."
-
-6. Update `proma/TODO.md` — remove or mark the task row as done.
-
-7. Update `proma/PROGRESS.md` — refresh the milestone/EXP view to reflect completed work.
-
-8. Report to the user:
-   > "Closed TASK-NNN: <title>. Queued for archive at next tick."
+- Unattended (no human in the session, §17): use provisional IDs, work on your task branch, do not edit STATE.md; put the Handoff and the new IDs in the PR body.
+- Leave changes uncommitted for review. Commit only when the user says so in this session, with the `Proma-Agent: <harness>/<model>` trailer (§16). Typical subjects: `feat(task): TASK-014 ...`, `chore(pm): ...`.

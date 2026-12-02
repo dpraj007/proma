@@ -1,114 +1,40 @@
 ---
-description: "File, answer, or list inbox items in ProMa. Manages IN-NNN items in proma/INBOX.md for human-agent coordination. Accepts subcommands: file, answer, list. Use when: 'file inbox item', 'ask human', 'answer inbox', 'list inbox', 'pending decisions', 'human input needed'."
+name: proma-inbox
+description: "File, answer or list inbox items (IN records in proma/INBOX.md), the questions an agent needs a human to decide. Use when work is blocked on a human decision, review, signoff or resource, when the user wants to answer a pending question, or to see what is waiting on them."
 ---
 
-# /proma:inbox
+# proma-inbox
 
-Manage IN-NNN items in the ProMa inbox — the coordination layer between the agent and the human. Parse `$ARGUMENTS` to determine the subcommand. If no subcommand is given, default to `list`.
+The inbox is how agents ask the human questions without stalling. Record grammar and fields: PROTOCOL §3 and §4; gates and statuses: §6; answers: §10; IDs: §7. Take the subcommand (`file`, `answer`, `list`) from the user's request; default to `list`.
 
----
+**Tools.** Use `proma <cmd>`; if it is not installed use `npx -y proma-cli <cmd>`; if neither runs, do the step by hand following PROTOCOL (below, `proma` means whichever worked). Your agent id is `<harness>/<model>` (§15). Today's date comes from `date +%F`, never a guess.
 
-## Subcommand: file
+If `proma/STATE.md` is missing, stop and offer the proma-init skill. Edit records in place and keep unknown prose (§3).
 
-Use this subcommand when the agent needs a human decision before proceeding.
+## file
 
-1. Ask the user for the following fields (prompt for each that is missing from `$ARGUMENTS`):
-   - **short title** — a 3–8 word label (becomes the `IN-NNN — <title>` heading)
-   - **gate type** — one of: `scope`, `delivery`, `external`, `budget`, `destructive`, `advisory`
-   - **question** — a single, specific question the human must answer
-   - **context** — why the agent is asking; what information led to this question
-   - **blocking** — TASK-NNN, EPIC-NN, `session`, or `none`
-   - **informs** — TASK-NNN, EPIC-NN, ADR-NNN, or `none`
+File an item before changing epic scope, closing an epic, any irreversible external effect (message, deploy, spend) or deleting files outside `archive/` (§10). Otherwise prefer to decide yourself.
 
-2. Determine the next IN ID:
-   - Grep `proma/INBOX.md` and every file under `proma/archive/` for patterns matching `IN-\d+`.
-   - Take the maximum number found and add 1. If no existing items are found, start at `IN-001`.
-   - Zero-pad to three digits (e.g. `IN-003`).
+1. Batch related questions into one item, one clear question each. Pick the gate: `decision`, `review`, `signoff`, `resource`, `methodology` or `info` (§6). `info` never blocks.
+2. Mint the ID: `proma next-id IN`. By hand: highest `IN-` number across INBOX.md and `archive/` plus 1 (§7). Unattended agents use `proma next-id IN --provisional`, and never wait for the answer (§17).
+3. Append the record to `proma/INBOX.md` (§3, §4): `status: open`, the gate, `opened: <today>`, `affects:` the records concerned (informational only), and the body parts `#### Context`, `#### Question` and `#### Answer`. The Answer part holds the exact placeholder line from §10 and nothing else.
+4. For each task that cannot proceed, set `blocked_by` to the IN ID and `status: blocked` (§4, legal from `open` or `in_progress`). Then continue with another task.
+5. Log `opened` (§14), run `proma render` and `proma check`. Tell the human: the ID, the question, what is blocked, and that they answer by editing `proma/INBOX.md` under `#### Answer`. Never put secrets in an item (§20).
 
-3. Append the new item to `proma/INBOX.md` under the `## Open` section using this exact format:
+## answer
 
-```markdown
-### IN-NNN — <short title>
-- **Date opened:** YYYY-MM-DD
-- **Gate type:** scope | delivery | external | budget | destructive | advisory
-- **Status:** pending
-- **Blocking:** TASK-NNN | EPIC-NN | session | none
-- **Informs:** TASK-NNN | EPIC-NN | ADR-NNN | none
-- **Flag:** (empty)
+Humans normally answer by editing the file. If the user gives you the answer in this session, write their words after the placeholder line, as given. Never answer for them, whatever the age of the item.
 
-#### Context
-<Why the agent is asking.>
+1. Find the item (ask which one if the request is unclear). An item counts as answered when text other than whitespace or comments follows the placeholder before the next heading (§10).
+2. Apply it as §10 describes: `status: answered`, `answered: <today>`; act on the answer; remove the ID from every `blocked_by` and set the tasks whose list became `none` to `open`; update the records it concerns (an ADR becomes `accepted` or `rejected`; an epic signoff follows §11). Log `answered`.
+3. Do not resolve or archive it: the tick sets `resolved` and `closed` (§9).
+4. `proma render`, `proma check`. Report which tasks were unblocked.
 
-#### Question
-<A single, specific question.>
+## list
 
-#### Answer
-<!-- Fill in your answer here -->
-```
+Read-only. Show open items first: ID, title, gate, age in days (today minus `opened`), flag, affects; then `answered` ones. The tick sets flags: `yellow` at 3 days and `red` at 7 (§9), so compute the age yourself if `last_tick` is old. `proma/TODO.md` `## Human queue` has the same table when fresh (`proma render --check` exits 0). Finish with a count per status and call out red items.
 
-4. If `blocking:` references a TASK:
-   - Find that `### TASK-NNN` block in `proma/BACKLOG.md`.
-   - Set `blocked_by: IN-NNN` on that task.
-   - Set `status: blocked` on that task (apply valid transition rules — only `open` or `in_progress` may move to `blocked`).
+## Rules
 
-5. Update `proma/TODO.md` — add a row to the **Human Queue** table with: ID, title, gate type, blocking, and date opened.
-
-6. Report to the user:
-   > "Filed IN-NNN: <title>. Blocking: <blocking value>. Human action required."
-
----
-
-## Subcommand: answer
-
-Use this subcommand when the human is providing their response to a pending inbox item.
-
-1. Parse the target IN ID (e.g. `IN-003`) from `$ARGUMENTS`.
-
-2. If the ID is not in `$ARGUMENTS`, ask the user which item they are answering.
-
-3. Locate the `### IN-NNN` block in `proma/INBOX.md`.
-
-4. Collect the answer:
-   - If `$ARGUMENTS` contains text after the IN ID, use that as the answer.
-   - Otherwise, prompt the user: "What is your answer to IN-NNN?"
-
-5. In `proma/INBOX.md`:
-   - Fill in the `#### Answer` section with the user's response.
-   - Set `Status: answered`.
-
-6. Unblock dependent tasks:
-   - Read the `Blocking:` field from the item.
-   - If it references one or more TASK-NNN IDs, find each in `proma/BACKLOG.md`:
-     - Set `blocked_by: (none)`
-     - Set `status: open`
-
-7. Update `proma/TODO.md` — update the Human Queue row for IN-NNN to show status `answered` and remove it from the pending view.
-
-8. Report to the user:
-   > "Answered IN-NNN. Unblocked: <comma-separated list of TASK-NNN IDs, or 'none'>"
-
----
-
-## Subcommand: list
-
-1. Read `proma/INBOX.md`.
-
-2. Parse all IN-NNN items from both `## Open` and any `## Answered` / `## Resolved` sections.
-
-3. For each **pending** item, calculate staleness:
-   - Age = today's date minus `Date opened`
-   - 3–6 days → flag `🟡`
-   - 7+ days → flag `🔴`
-   - Under 3 days → no flag (leave `Flag:` empty in display)
-   - Update the `**Flag:**` field in `proma/INBOX.md` in-place for any item whose flag has changed.
-
-4. Render results as a Markdown table:
-
-   | ID | Title | Type | Status | Age | Flag | Blocking |
-   |----|-------|------|--------|-----|------|----------|
-   | IN-NNN | ... | ... | pending | Xd | 🔴 | TASK-NNN |
-
-   Sort order: pending items first (oldest first), then answered/resolved items.
-
-5. Below the table, print a count summary line:
-   > "X pending, Y answered, Z resolved"
+- An `open` item with no answer stays `open`; an `answered` or `resolved` item must contain an answer (§10).
+- Leave changes uncommitted for review. Commit only when the user says so in this session, with the `Proma-Agent: <harness>/<model>` trailer (§16).
