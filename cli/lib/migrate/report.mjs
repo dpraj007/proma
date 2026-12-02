@@ -1,6 +1,22 @@
 // proma/MIGRATION-REPORT.md: every transform, note, unmigrated item, dropped
 // section and warning of a migration run. No headings that look like records.
 
+import { field } from './draft.mjs';
+import { rep, mergeReports } from './util.mjs';
+
+const quote = (s) => (s === '' || s === undefined ? '(none)' : `"${s}"`);
+
+/** One `mapped` line per migrated record: the v1 text of status, priority and gate next to the final v2 value. */
+export function transformReport(m) {
+  const live = [...m.epics, ...m.tasks, ...m.ins, ...m.adrs];
+  return mergeReports(...live.map((d) => {
+    const parts = [`status ${quote(d.meta?.statusText)} -> ${field(d, 'status')}`];
+    if (d.type === 'task') parts.push(`priority ${quote(d.meta?.priorityText)} -> ${field(d, 'priority')}`);
+    if (d.type === 'in') parts.push(`gate ${quote(d.meta?.gateText)} -> ${field(d, 'gate')}`);
+    return rep('mapped', `${d.src?.file ?? d.type}:${d.src?.line ?? 0} ${d.id}`, parts.join(', '));
+  }));
+}
+
 const section = (title, entries, empty) => {
   const lines = entries.length > 0 ? entries.map((e) => `- ${e.where}: ${e.text}`) : [`- ${empty}`];
   return ['', `## ${title}`, '', ...lines];

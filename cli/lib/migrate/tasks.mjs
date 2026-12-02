@@ -79,12 +79,11 @@ export function mapTask(rec, { section } = {}) {
     v1: true, blocked: bl.ids, epic: ep.epic, epicNote: got.epic ? oneLine(got.epic.value) : null, opened: opened.date,
     closed: closed.date, started: started.date, startedText: got.started ? oneLine(got.started.value) : null,
     stale: /^(true|yes|1)$/i.test(oneLine(got.stale?.value ?? '')), statusText: oneLine(got.status?.value ?? ''),
-    statusMapped: st.status, openedText: got.opened ? oneLine(got.opened.value) : null,
+    statusMapped: st.status, priorityText: oneLine(got.priority?.value ?? ''), openedText: got.opened ? oneLine(got.opened.value) : null,
   };
   const where = `${d.src.file}:${rec.line} ${rec.id}`;
   const report = mergeReports(
     st.warn ? rep('warnings', where, st.warn) : emptyReport(),
-    rep('mapped', where, `status -> ${st.status}, priority -> ${pr.priority}`),
   );
   return { draft: { ...d, meta }, report };
 }

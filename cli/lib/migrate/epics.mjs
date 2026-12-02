@@ -70,8 +70,7 @@ export function mapEpic(rec, ctx) {
   const signoff = got.signoff ? idsIn(got.signoff.value).find((i) => i.startsWith('IN-')) : null;
   const where = `${d.src.file}:${rec.line} ${rec.id}`;
   const report = mergeReports(
-    rep('mapped', where, `status -> ${st.status}`),
     st.warn ? rep('warnings', where, st.warn) : emptyReport(),
   );
-  return { draft: { ...d, meta: { statusV1: st.status, signoff: signoff ?? null } }, report };
+  return { draft: { ...d, meta: { statusV1: st.status, statusText: oneLine(got.status?.value ?? ''), signoff: signoff ?? null } }, report };
 }

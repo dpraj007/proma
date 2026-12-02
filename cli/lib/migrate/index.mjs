@@ -18,7 +18,7 @@ import { emit, recordFileText, logText, extensionsText, adrText } from './output
 import { archiveFiles } from './archive.mjs';
 import { instructionChanges } from './instructions.mjs';
 import { finish } from './stage.mjs';
-import { renderReport } from './report.mjs';
+import { renderReport, transformReport } from './report.mjs';
 import { idsIn, rep, mergeReports, emptyReport } from './util.mjs';
 
 export const REPORT_PATH = 'proma/MIGRATION-REPORT.md';
@@ -140,7 +140,7 @@ export function planMigration(root, opts = {}) {
     ...recordSideFiles(done, src, routed), ...instr.files,
   ];
   const { changes, check } = finish(root, dedupeChanges(base));
-  const report = mergeReports(done.report, ss.report, st.report, noteReport(done), instr.report, fileReport(src),
+  const report = mergeReports(done.report, transformReport(done), ss.report, st.report, noteReport(done), instr.report, fileReport(src),
     ...instr.warnings.map((w) => rep('warnings', 'instructions', w)));
   const text = renderReport({ today, agent, mode: opts.mode ?? 'write', report, check, counts: stats });
   const all = dedupeChanges([...changes, { path: REPORT_PATH, content: text }]);

@@ -82,8 +82,8 @@ export function mapAdr(name, text, ctx) {
   d = REQUIRED.reduce((acc, p) => (acc.parts.some((x) => x.name === p) ? acc : withPart(acc, p, ['<!-- not recorded in v1 -->'])), d);
   const path = named?.id === id ? `proma/decisions/${name}` : `proma/decisions/${adrFilename(id, title)}`;
   const where = `decisions/${name}`;
-  const report = mergeReports(rep('mapped', where, `${id}: status -> ${st.status}`), st.warn ? rep('warnings', where, st.warn) : emptyReport());
-  return { draft: { ...d, meta: {} }, path, oldPath: `proma/decisions/${name}`, report };
+  const report = mergeReports(st.warn ? rep('warnings', where, st.warn) : emptyReport());
+  return { draft: { ...d, meta: { statusText: oneLine(got.status?.value ?? '') } }, path, oldPath: `proma/decisions/${name}`, report };
 }
 
 const cellOf = (row, header, names) => {

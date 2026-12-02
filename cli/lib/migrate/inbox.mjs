@@ -143,7 +143,6 @@ export function mapInbox(rec, ctx) {
   };
   const where = `${d.src.file}:${rec.line} ${rec.id}`;
   const report = mergeReports(
-    rep('mapped', where, `status -> ${st.status}, gate -> ${gt.gate}`),
     st.warn ? rep('warnings', where, st.warn) : emptyReport(),
     meta.droppedFlag ? rep('dropped', where, `flag ${meta.droppedFlag} dropped (item is not open)`) : emptyReport(),
   );
