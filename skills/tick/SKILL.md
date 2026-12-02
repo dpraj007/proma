@@ -27,7 +27,7 @@ Read `proma/BACKLOG.md`. Find all TASK blocks where `status: done`. Collect: TAS
 
 ### 2b — Find resolved inbox items
 
-Read `proma/INBOX.md`. Find all IN blocks where `Status: resolved` **or** `Status: answered` (leftover answered items that boot has not yet consumed are archived too; treat them as resolved). Collect: IN-NNN, title, type, resolution date.
+Read `proma/INBOX.md`. Find all IN blocks where `Status: resolved`, plus any `Status: answered` block whose `#### Answer` contains a **real** answer (non-whitespace content other than the placeholders `<!-- Fill in your answer here -->` / `<!-- Human fills in here -->`); treat those as resolved. Never archive an `answered` item whose answer is empty — leave it for the human. Collect: IN-NNN, title, type, resolution date.
 
 ### 2c — Archive
 
@@ -57,7 +57,7 @@ If there are no completed tasks, omit the "Archived Tasks" section. If there are
 
 From `proma/BACKLOG.md`: remove all TASK blocks that were swept (those with `status: done` that were just archived). If there is a `## Completed` section used to hold done tasks, clear it entirely.
 
-From `proma/INBOX.md`: remove all IN blocks that were swept (those with `Status: resolved` or `Status: answered`).
+From `proma/INBOX.md`: remove all IN blocks that were swept (those with `Status: resolved`, or `Status: answered` with a real answer).
 
 Be surgical — do not disturb any blocks not being swept.
 
