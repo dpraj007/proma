@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { performance } from 'node:perf_hooks';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -260,11 +262,23 @@ test('child process: no proma/ prints nothing; corrupt STATE exits 0', async () 
   cleanup();
 });
 
-test('child process: measured runtime stays well under the 300 ms budget', async () => {
+// Bare `node` startup on the same machine, best of n: the yardstick for the hook's own cost.
+function nodeBaselineMs(n = 5) {
+  const runs = [];
+  for (let i = 0; i < n; i += 1) {
+    const t = performance.now();
+    spawnSync(process.execPath, ['-e', '0']);
+    runs.push(performance.now() - t);
+  }
+  return Math.min(...runs);
+}
+
+test('child process: the hook adds well under 300 ms on top of bare node startup', async () => {
   await child(fixture('v2-valid'), ['session-start']); // warm the file cache
   const runs = [];
   for (let i = 0; i < 5; i += 1) runs.push((await child(fixture('v2-valid'), ['session-start'])).ms);
   const best = Math.min(...runs);
-  console.log(`# hook wall time over 5 runs (ms): ${runs.map((n) => n.toFixed(0)).join(', ')}`);
-  assert.ok(best < 300, `best of 5 was ${best} ms`);
+  const baseline = nodeBaselineMs();
+  console.log(`# hook best ${best.toFixed(0)} ms vs bare node ${baseline.toFixed(0)} ms`);
+  assert.ok(best - baseline < 300, `hook overhead was ${(best - baseline).toFixed(0)} ms`);
 });

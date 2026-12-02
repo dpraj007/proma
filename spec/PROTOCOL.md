@@ -297,7 +297,7 @@ A project-owned registry of custom ID prefixes. The spec is never edited per pro
 | Field | | Value |
 |---|---|---|
 | `file` | R | path under `proma/` (a file, or a directory ending in `/`) that holds the records |
-| `pattern` | O | regex for the IDs; default `<PREFIX>-\d{3,}` |
+| `pattern` | O | ID pattern in a restricted grammar: literals, `\d`, escaped punctuation, character classes like `[A-Za-z0-9-]`, and a single-atom quantifier (`+ * ? {n} {n,} {n,m}`); no groups, alternation or backreferences; at most 64 characters. Default `<PREFIX>-\d{3,}`. A pattern outside the grammar is a `malformed-record` error |
 | `note` | O | one line |
 
 Registered files follow §3 for headings and fields; IDs must be unique across live files and archive. An ID-shaped heading with an unregistered, non-core prefix is a warning.
