@@ -363,15 +363,15 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 - ✅ **Result (2026-12-02):** `migrate` (lossless property test, mutation-tested with ~1,000 runs, 5 data-loss bugs fixed) and `finalize-ids` are merged. Real-project copies after the merge: the clean project: check `ok`; the drifted project: `0 errors, 3 warnings` (unmigrated content); both tick cleanly afterwards. The code-review and security-review findings are fixed (`fix-write`, `fix-parse`).
 
 #### Phase 5 — Skills and context rewrite
-- [ ] `skills/<x>` becomes `skills/proma-<x>`, with `name:` matching the folder and a neutral `description:`. There is no `$ARGUMENTS` ("the user's request") and no Claude-only frontmatter.
-- [ ] Each skill:
+- [x] `skills/<x>` becomes `skills/proma-<x>`, with `name:` matching the folder and a neutral `description:`. There is no `$ARGUMENTS` ("the user's request") and no Claude-only frontmatter.
+- [x] Each skill:
   - Cites PROTOCOL sections and never re-describes formats.
   - Is CLI-first (`proma` → `npx -y proma-cli` → manual fallback).
   - Is ≤150 lines.
-- [ ] `proma-boot` covers D5 (git check first), Handoff consumption, and a `mid-edit` relay guard (ask before resuming another agent's unfinished task).
-- [ ] `proma-tick` calls `proma tick`, then does the judgment step (ADR candidates).
-- [ ] `proma-status` drops the `project:` read (bug) and uses frontmatter. The HTML dashboard stays optional.
-- [ ] `context/PROMA.md` and `rules/AGENTS.md`, with a unit test asserting they are byte-identical.
+- [x] `proma-boot` covers D5 (git check first), Handoff consumption, and a `mid-edit` relay guard (ask before resuming another agent's unfinished task).
+- [x] `proma-tick` calls `proma tick`, then does the judgment step (ADR candidates).
+- [x] `proma-status` drops the `project:` read (bug) and uses frontmatter. The HTML dashboard stays optional.
+- [x] `context/PROMA.md` and `rules/AGENTS.md`, with a unit test asserting they are byte-identical.
 - **Exit:** a grep for `$ARGUMENTS`, `CLAUDE_PLUGIN_ROOT` and `CLAUDE.md` in `skills/` returns nothing, except the deliberate mentions of the CLAUDE.md stub in `proma-init`.
 
 #### Phase 6 — Packaging
