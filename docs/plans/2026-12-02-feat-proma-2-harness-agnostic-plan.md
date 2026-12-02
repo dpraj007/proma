@@ -85,9 +85,9 @@ The SpecFlow analysis found 9 contradictions in the brainstorm, plus open questi
 | D5 | The dirty-tree warning fires on boot's own writes | Boot runs `git status --porcelain proma/` as its **first** action, before writing anything. It warns only if `last_agent` ≠ the current agent, or if the Handoff says `mid-edit`. With no git, it skips the check. |
 | D6 | The 15-line block can't carry formats, and Jules has no skills | The block's first line says to read `proma/PROTOCOL.md` before editing anything in `proma/`. Formats live only in PROTOCOL.md. |
 | D7 | `check` view freshness vs views rendered by hand when there is no CLI | Views (`TODO.md`, `PROGRESS.md`) are derived and non-authoritative. A stale view is a **warning**, and `render --check` fails only in CI. |
-| D8 | Hook commands need a plugin-root path that differs per harness | Phase 1 spike decides between `${CLAUDE_PLUGIN_ROOT}` / `${extensionPath}` / agy's variable and `npx -y proma-cli hook …`. The hook is never load-bearing (block step 1 also checks the tick). |
+| D8 | Hook commands need a plugin-root path that differs per harness | ✅ Decided by the spike (`docs/spike-results.md`). `hooks/hooks.json` uses `node "${CLAUDE_PLUGIN_ROOT}${extensionPath}/cli/proma.mjs" hook session-start`: each harness fills in its own variable and the shell blanks the other. Verified in Claude; simulated for Gemini on PowerShell and bash. Antigravity uses root `hooks.json` with `./cli/proma.mjs … --format agy`. The hook is never load-bearing. |
 | D9 | Appending to the Progress Log conflicts across branches | `proma/LOG.md` is append-only, and `.gitattributes` sets `proma/LOG.md merge=union`. |
-| D10 | Skill naming: `name` must equal the folder name, so Claude and Antigravity show `/proma:proma-task` | Default: 8 `proma-*` skills (one shape everywhere; standalone installs avoid a generic `task` name clash). Optional Claude/Grok `commands/*.md` aliases (`/proma:task`) are deferred; ⚠ the user can override. |
+| D10 | Skill naming: `name` must equal the folder name, so Claude and Antigravity show `/proma:proma-task` | Default: 8 `proma-*` skills (one shape everywhere; standalone installs avoid a generic `task` name clash). Optional Claude/Grok `commands/*.md` aliases (`/proma:task`) are deferred; ⚠ the user can override. ✅ Spike confirms it: agy, Gemini, pi and `npx skills` expose bare names, so the prefix is needed. |
 | D11 | npm `proma` is taken (unrelated, 2022) | Publish as **`proma-cli`** with bin `proma`. The block references `proma …` or `npx -y proma-cli …`. |
 | D12 | Real v1 data is private (two local projects) | ⚠ Never commit real project data as fixtures in this public repo. Use synthetic fixtures that model their shapes. Real projects are migrated only on local copies through an env-var path that is gitignored. |
 | D13 | Tick cadence and thresholds diverge from KEEL | Keep ProMa's values: daily tick, inbox staleness 🟡 3d / 🔴 7d, EPIC/TASK naming. PROTOCOL.md gets an appendix, "Divergence from KEEL". Quill's KEEL.md is untouched (see brainstorm: Key Decisions). |
@@ -99,7 +99,7 @@ The SpecFlow analysis found 9 contradictions in the brainstorm, plus open questi
 ```
 proma/                                   # repo root, one repo with no build step
 ├── .claude-plugin/{plugin.json,marketplace.json}   # Claude; Grok + DeepSeek-TUI install this too
-├── plugin.json   (or .codex-plugin/plugin.json — Phase 1 decides)  # Codex
+├── .codex-plugin/plugin.json            # Codex. NO root plugin.json: it disables Codex hooks and overrides Claude's manifest in Grok
 ├── .antigravity-plugin/plugin.json      # Antigravity CLI/App/IDE
 ├── gemini-extension.json                # Gemini CLI  (contextFileName: context/PROMA.md)
 ├── package.json                         # npm "proma-cli", bin "proma", "pi" key, files whitelist
@@ -240,7 +240,7 @@ If `proma/` does not exist, do nothing unless the user asks to set up ProMa.
 | `proma render [--check]` | Regenerates `TODO.md` and `PROGRESS.md` deterministically. |
 | `proma tick [--force] [--dry-run]` | The mechanical tick (above). Prints a summary for the agent. Never commits. |
 | `proma tick-status` | Exit 0 if fresh, 1 if overdue, with a one-line message. |
-| `proma hook session-start [--format claude\|gemini\|agy\|text]` | Hook entry. Auto-detects the format (Gemini env vars → `gemini`; default `claude` = `hookSpecificOutput.additionalContext`). Never fails: always exit 0, no network, errors go to stderr, under 300 ms. |
+| `proma hook session-start [--format claude\|gemini\|agy\|text]` | Hook entry. Explicit format, never env-sniffed (Claude env vars leak into Codex): the default `claude` = `hookSpecificOutput.additionalContext` (Claude/Codex/Gemini); `agy` = `injectSteps`. Never fails: always exit 0, no network, errors go to stderr, under 300 ms. |
 | `proma finalize-ids [--dry-run]` | Provisional IDs become final IDs, and every reference across `proma/` is rewritten, including ADR filenames. |
 | `proma migrate [--dry-run \| --write]` | v1 to v2 (Phase 4). |
 | `proma upgrade` | Re-copies PROTOCOL.md and refreshes the block. Refuses if the project's protocol major is newer than the CLI's. |
@@ -290,26 +290,26 @@ Phases 1 and 2 run in parallel. Within Phase 3, the lib modules are independent,
 
 #### Phase 0 — v1.0.1 hotfix and hygiene
 This protects the two live v1 projects now; 2.0 is weeks away.
-- [ ] `hooks/hooks.json`: switch to the matcher-group schema and `${CLAUDE_PLUGIN_ROOT}`.
-- [ ] `hooks/tick-check.js`: emit `hookSpecificOutput.additionalContext`.
-- [ ] `skills/inbox/SKILL.md` and `skills/boot/SKILL.md`: unify on one placeholder.
-- [ ] `skills/tick/SKILL.md`: archive `answered` as well as `resolved`.
-- [ ] `README.md`: remove the unimplemented `claude @proma` claim and fix the sentinel case.
-- [ ] Add `LICENSE` (MIT) and `.gitignore` (`.playwright-mcp/`), and delete the stray `.playwright-mcp/` artifact.
-- [ ] Commit, tag `v1.0.0` on `4759841` and `v1.0.1` on the fix, and push. ⚠ This is public, so ask the user first.
+- [x] `hooks/hooks.json`: switch to the matcher-group schema and `${CLAUDE_PLUGIN_ROOT}`.
+- [x] `hooks/tick-check.js`: emit `hookSpecificOutput.additionalContext`.
+- [x] `skills/inbox/SKILL.md` and `skills/boot/SKILL.md`: unify on one placeholder.
+- [x] `skills/tick/SKILL.md`: archive `answered` as well as `resolved`.
+- [x] `README.md`: remove the unimplemented `claude @proma` claim and fix the sentinel case.
+- [x] Add `LICENSE` (MIT) and `.gitignore` (`.playwright-mcp/`), and delete the stray `.playwright-mcp/` artifact.
+- [ ] (local commits done on `fix/v1.0.1`; merge, tags and push are waiting for the user) Commit, tag `v1.0.0` on `4759841` and `v1.0.1` on the fix, and push. ⚠ This is public, so ask the user first.
 - **Exit:** `claude --debug` shows the hook firing, and its context appears in a session with an overdue `last_tick`.
 
 #### Phase 1 — Packaging and contract spike, parallel with Phase 2
 Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a SessionStart hook that prints context.
-- [ ] Install via each harness's native path:
+- [x] Install via each harness's native path:
   - Claude: `--plugin-dir` and marketplace.
   - Codex: `codex plugin marketplace add`.
   - Grok: `grok plugin install --trust`.
   - pi: `pi install git:`.
-  - agy: `agy plugin install <url>` plus `agy plugin validate --strict`.
+  - agy: `agy plugin install <url>` plus `agy plugin validate` (strict always warns about Claude's `hooks/hooks.json`).
   - Gemini CLI: `gemini extensions install`, after upgrading from 0.37.1.
   - Skills installer: `npx skills add`.
-- [ ] Record the results in `docs/spike-results.md`:
+- [x] Record the results in `docs/spike-results.md`:
   - Whether the manifests coexist, and whether agy confuses a root `plugin.json` with Codex's.
   - The plugin-root variable each harness expands in hooks.
   - Which hook output JSON each harness accepts.
@@ -318,9 +318,9 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 - **Exit:** decisions on D8 (hook command form) and the Codex manifest location. **Kill rule:** if a manifest can't coexist, drop it and rely on that harness's skills directory plus the AGENTS.md block.
 
 #### Phase 2 — PROTOCOL 2.0 spec, templates and fixtures
-- [ ] `spec/PROTOCOL.md`. Sections: Files · Record grammar · Enums · IDs (final and provisional) · Boot · Tick · Inbox answers · Async mode · Handoff and attribution · Extensions · Budgets · Hygiene · Divergence from KEEL (D13).
-- [ ] `spec/templates/*.md` (written to the record format above) and `spec/agents-block.md`.
-- [ ] Fixtures:
+- [x] `spec/PROTOCOL.md`. Sections: Files · Record grammar · Enums · IDs (final and provisional) · Boot · Tick · Inbox answers · Async mode · Handoff and attribution · Extensions · Budgets · Hygiene · Divergence from KEEL (D13).
+- [x] `spec/templates/*.md` (written to the record format above) and `spec/agents-block.md`.
+- [x] Fixtures:
   - `test/fixtures/v2-valid/`.
   - `test/fixtures/v2-invalid/<rule>/`, one directory per check rule.
   - `v1-clean/`, synthetic, modelled on a clean real v1 project.
@@ -331,7 +331,7 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 - [ ] `cli/lib/frontmatter.mjs` and `records.mjs`: parse and serialize with round-trip stability.
 - [ ] `cli/lib/spec.mjs`: enums and regexes as the single source, shared with check and render.
 - [ ] `ids.mjs` (next-id, provisional detection) and `check.mjs` (all rules, `file:line` errors).
-- [ ] `render.mjs` (deterministic views), `tick.mjs`, `hook.mjs` (format detection, never fails), `fsx.mjs` (atomic write set, `.bak`, line endings) and `git.mjs` (porcelain status, default-branch detection).
+- [ ] `render.mjs` (deterministic views), `tick.mjs`, `hook.mjs` (explicit format, never fails), `fsx.mjs` (atomic write set, `.bak`, line endings) and `git.mjs` (porcelain status, default-branch detection).
 - [ ] `init.mjs`, `inject.mjs` (block injection rules) and `gemini-settings.mjs` (D2 merge), plus `upgrade.mjs` and `uninstall.mjs`.
 - [ ] `cli/proma.mjs`: argument parsing, help, exit codes.
 - [ ] CI with GitHub Actions: `node --test --experimental-test-coverage` on a Windows, Ubuntu and macOS matrix with Node 18, 20 and 22, plus `proma check` against the fixtures.
@@ -373,7 +373,7 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 #### Phase 6 — Packaging
 - [ ] Write the final manifests per the spike results, plus `package.json` (`files`, `bin`, `pi`), both hook files and `.claude-plugin/marketplace.json`.
 - [ ] A CI job lints the manifests: JSON parses, versions are in sync across all 5 manifests, and a script asserts the versions match.
-- [ ] A local script, `scripts/validate-agy.mjs`, runs `agy plugin validate --strict` (agy is not on CI runners).
+- [ ] A local script, `scripts/validate-agy.mjs`, runs `agy plugin validate`, non-strict (agy is not on CI runners).
 - **Exit:** a clean install in all six Tier 1/2 harnesses from a local path, and `/proma-init` (or its namespaced form) runs in each.
 
 #### Phase 7 — Conformance, relay and async tests
