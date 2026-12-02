@@ -1,9 +1,11 @@
 // .gemini/settings.json merge (plan decision D2). Gemini CLI loads only the
 // files named in `context.fileName`; naming just AGENTS.md would stop an
 // existing GEMINI.md from loading, so ProMa keeps both. The merge never
-// overwrites a file it cannot fully parse (JSONC), and `unmergeGemini` undoes
+// overwrites a file it cannot fully parse (JSONC) or could not write back without
+// changing other data (big integers, 1.0, duplicate keys), and `unmergeGemini` undoes
 // exactly what was added, using a small install record.
 import { serializeText } from './text.mjs';
+import { lossyReasons } from './json-scan.mjs';
 import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord } from './install-record.mjs';
 
 export { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord };
@@ -21,7 +23,10 @@ const invalid = (message) => ({ status: 'invalid', content: null, message });
 function parseObject(file) {
   try {
     const value = JSON.parse(file.text);
-    return isObject(value) ? { value } : { error: 'the top level is not a JSON object' };
+    if (!isObject(value)) return { error: 'the top level is not a JSON object' };
+    const lossy = lossyReasons(file.text);
+    if (lossy.length > 0) return { error: `rewriting it would change data ProMa does not touch (${lossy.join('; ')})` };
+    return { value };
   } catch (err) {
     return { error: `it is not strict JSON (${err.message}); comments and trailing commas are not supported here` };
   }
