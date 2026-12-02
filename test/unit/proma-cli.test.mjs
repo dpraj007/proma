@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { main, COMMANDS } from '../../cli/proma.mjs';
+import { main, COMMANDS, loadCommand } from '../../cli/proma.mjs';
 import { REPO, tempDir } from './_helpers.mjs';
 
 const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
@@ -79,4 +79,17 @@ test('the script runs as a real process', () => {
   assert.equal(ok.status, 0);
   assert.equal(ok.stdout.trim(), pkg.version);
   assert.equal(run(['nope']).status, 2);
+});
+
+test('loadCommand: a missing module is null, a broken transitive import is an error', async () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    writeFileSync(join(dir, 'ok.mjs'), 'export default { name: "ok" };\n');
+    writeFileSync(join(dir, 'broken.mjs'), "import './absent-helper.mjs';\nexport default {};\n");
+    assert.equal((await loadCommand('ok', dir)).name, 'ok');
+    assert.equal(await loadCommand('gone', dir), null);
+    await assert.rejects(loadCommand('broken', dir), (e) => e.code === 'ERR_MODULE_NOT_FOUND' && /absent-helper/.test(e.message));
+  } finally {
+    cleanup();
+  }
 });

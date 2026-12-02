@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // proma: ProMa 2.0 command line. Dispatches to cli/commands/<name>.mjs modules,
 // each exporting { name, summary, usage, run(args, io) -> exit code }.
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -32,14 +32,17 @@ function help() {
   return `proma - ProMa 2.0 project management CLI\n\nUsage: proma <command> [options]\n       proma <command> --help\n\nCommands:\n${lines.join('\n')}\n\nOptions:\n  -h, --help     show this help\n  -v, --version  print the version\n\nProtocol: proma/PROTOCOL.md (spec/PROTOCOL.md in the package)\n`;
 }
 
-async function loadCommand(name) {
-  try {
-    const mod = await import(pathToFileURL(join(HERE, 'commands', `${name}.mjs`)).href);
-    return mod.default;
-  } catch (e) {
-    if (e && e.code === 'ERR_MODULE_NOT_FOUND' && String(e.message).includes(`${name}.mjs`)) return null;
-    throw e;
-  }
+const COMMANDS_DIR = join(HERE, 'commands');
+
+/**
+ * The default export of `<dir>/<name>.mjs`, or null when that file does not exist.
+ * Anything else that goes wrong, such as a broken import inside an existing command, is thrown: it is
+ * an internal error and must not pose as "not available".
+ */
+export async function loadCommand(name, dir = COMMANDS_DIR) {
+  const file = join(dir, `${name}.mjs`);
+  if (!existsSync(file)) return null;
+  return (await import(pathToFileURL(file).href)).default;
 }
 
 const defaultIo = () => ({
