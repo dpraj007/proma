@@ -3,7 +3,7 @@
 // fsx.writeAll, never runs git.
 import { readFileSync } from 'node:fs';
 import { today } from '../lib/clock.mjs';
-import { EXIT, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { checkProject } from '../lib/check/index.mjs';
 import { planFinalize } from '../lib/finalize.mjs';
 import { assertWritable } from '../lib/guard.mjs';
@@ -14,16 +14,18 @@ import { AGENT_ID_RE } from '../lib/spec.mjs';
 
 const SPEC = { flags: ['--dry-run', '--force-eol'], values: ['--root', '--agent'] };
 
-const USAGE = `Usage: proma finalize-ids [--dry-run] [--force-eol] [--root <dir>] [--agent <harness/model>]
-
-Assign final IDs to provisional ones (TASK-<slug>-<n>, IN-<slug>-<n>, ADR-<slug>-<n>) after the merge:
-mint the next final numbers (oldest 'opened' first), rewrite every reference in proma/, rename ADR files,
-re-render the views and log one 'finalized' line per ID. Refuses to run while check reports other errors.
-  --dry-run        print the mapping, write nothing
-  --force-eol      allow rewriting files whose line endings are mixed (refused by default)
-  --root <dir>     project root (default: the nearest parent of the cwd that holds proma/)
-  --agent <id>     agent id for the LOG lines (default: env PROMA_AGENT, else proma-cli/<version>)
-`;
+const USAGE = buildHelp({
+  synopsis: 'proma finalize-ids [--dry-run] [--force-eol] [--root <dir>] [--agent <harness/model>]',
+  description: 'Assign final IDs to provisional ones (TASK-<slug>-<n>, IN-<slug>-<n>, ADR-<slug>-<n>) after the merge:\nmint the next final numbers (oldest "opened" first), rewrite every reference in proma/, rename ADR files,\nre-render the views and log one "finalized" line per ID. The mapping goes to stdout. Never runs git.',
+  options: [
+    ['--dry-run', 'print the mapping, write nothing'],
+    ['--force-eol', 'allow rewriting files whose line endings are mixed (refused by default)'],
+    ['--agent <id>', 'agent id for the LOG lines (default: env PROMA_AGENT, else proma-cli/<version>)'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, `proma check` reports other errors, or a write was refused (protocol skew, mixed line endings)',
+  example: 'proma finalize-ids --dry-run',
+});
 
 function defaultAgent(env) {
   if (env.PROMA_AGENT && AGENT_ID_RE.test(env.PROMA_AGENT)) return env.PROMA_AGENT;

@@ -26,10 +26,37 @@ function version() {
   return JSON.parse(readFileSync(join(HERE, '..', 'package.json'), 'utf8')).version;
 }
 
+const HELP_FOOTER = [
+  'Every command finds its project from the current directory upwards (the nearest proma/STATE.md) and',
+  'accepts --root <dir> to name it. `proma init` never walks up.',
+  '',
+  'Exit codes:',
+  '  0  success',
+  '  1  the project needs attention: check errors, a stale view, an overdue tick, a refused write, no project here',
+  '  2  usage error or internal error (tick-status also returns 2 for "no proma/ here")',
+  '',
+  'Output: results go to stdout; warnings, notes and errors go to stderr.',
+].join('\n');
+
 function help() {
   const width = Math.max(...Object.keys(COMMANDS).map((n) => n.length));
   const lines = Object.entries(COMMANDS).map(([n, s]) => `  ${n.padEnd(width)}  ${s}`);
-  return `proma - ProMa 2.0 project management CLI\n\nUsage: proma <command> [options]\n       proma <command> --help\n\nCommands:\n${lines.join('\n')}\n\nOptions:\n  -h, --help     show this help\n  -v, --version  print the version\n\nProtocol: proma/PROTOCOL.md (spec/PROTOCOL.md in the package)\n`;
+  return `proma - ProMa 2.0 project management CLI
+
+Usage: proma <command> [options]
+       proma <command> --help
+
+Commands:
+${lines.join('\n')}
+
+Options:
+  -h, --help     show this help
+  -v, --version  print the version
+
+${HELP_FOOTER}
+
+Protocol: proma/PROTOCOL.md (spec/PROTOCOL.md in the package)
+`;
 }
 
 const COMMANDS_DIR = join(HERE, 'commands');
@@ -78,7 +105,7 @@ async function runCommand(name, args, io) {
       return 2;
     }
     if (args.includes('--help') || args.includes('-h')) {
-      io.stdout(cmd.usage);
+      io.stdout(cmd.usage.endsWith('\n') ? cmd.usage : `${cmd.usage}\n`);
       return 0;
     }
     return await cmd.run(args, io);

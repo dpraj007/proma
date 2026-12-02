@@ -1,14 +1,26 @@
 // proma check: lint a ProMa project against PROTOCOL §22.
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { EXIT, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { loadProject } from '../lib/project.mjs';
 import { hasProma, resolveRoot } from '../lib/root.mjs';
 import { checkProject } from '../lib/check/index.mjs';
 import { onDefaultBranch } from '../lib/check/branch.mjs';
 import { INTERNAL_RULE } from '../lib/check/finding.mjs';
 
-const USAGE = 'Usage: proma check [--strict] [--json] [--prev <dir>] [--root <dir>] [--branch <name>]\n';
+const USAGE = buildHelp({
+  synopsis: 'proma check [--strict] [--json] [--prev <dir>] [--root <dir>] [--branch <name>]',
+  description: 'Lint proma/ against PROTOCOL section 22. Findings go to stdout as file:line: severity rule: message\n(stdout is empty for a clean project); the summary line goes to stderr.',
+  options: [
+    ['--strict', 'warnings become errors (provisional-id is then an error on the default branch)'],
+    ['--json', 'print { ok, errors, warnings, findings } as JSON instead'],
+    ['--prev <dir>', 'previous snapshot (a directory holding proma/) for the illegal-transition rule'],
+    ROOT_OPTION,
+    ['--branch <name>', 'treat <name> as the current branch (default: git; env PROMA_BRANCH)'],
+  ],
+  exitCodes: [[0, 'no errors'], [1, 'errors found, or no ProMa project here'], [2, 'usage error or internal error']],
+  example: 'proma check --strict',
+});
 const SPEC = { flags: ['--strict', '--json'], values: ['--prev', '--root', '--branch'] };
 
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();

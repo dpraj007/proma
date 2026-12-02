@@ -89,3 +89,31 @@ export async function execute(io, command, root, build, { forceEol = false } = {
     return failWith(io, command, err);
   }
 }
+
+/** The `--root` line every command shares. */
+export const ROOT_OPTION = ['--root <dir>', 'project root (default: the nearest parent of the cwd that holds proma/STATE.md)'];
+
+/**
+ * A command's full help text (what `proma <command> --help` prints and what `usage` holds):
+ * the usage line, a description, options, exit codes and one example, ending with a newline.
+ * `attention` says what exit 1 means for this command; `exitCodes` replaces the whole table.
+ */
+export function buildHelp({ synopsis, description, options = [], attention, exitCodes, example }) {
+  const all = [...options, ['-h, --help', 'show this help']];
+  const width = Math.max(...all.map(([name]) => name.length));
+  const codes = exitCodes ?? [[0, 'success'], [1, attention], [2, 'usage error or internal error']];
+  return `${[
+    `Usage: ${synopsis}`,
+    '',
+    description,
+    '',
+    'Options:',
+    ...all.map(([name, text]) => `  ${name.padEnd(width)}  ${text}`),
+    '',
+    'Exit codes:',
+    ...codes.map(([code, text]) => `  ${code}  ${text}`),
+    '',
+    'Example:',
+    `  ${example}`,
+  ].join('\n')}\n`;
+}

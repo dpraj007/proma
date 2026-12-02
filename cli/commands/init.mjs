@@ -1,24 +1,26 @@
 // `proma init [name] [desc] [--agent <id>] [--gemini] [--gemini-md] [--claude] [--pre-commit] [--force] [--nested] [--root <dir>]`
 import { resolve } from 'node:path';
 import { planInit, initOptions } from '../lib/init.mjs';
-import { EXIT, execute, parseOrUsage } from '../lib/cli-util.mjs';
+import { EXIT, buildHelp, execute, parseOrUsage } from '../lib/cli-util.mjs';
 import { findEnclosingProject, isProjectRoot } from '../lib/root.mjs';
 
-const USAGE = `Usage: proma init [name] [desc] [--agent <id>] [--gemini] [--gemini-md] [--claude] [--pre-commit] [--force] [--nested] [--root <dir>]
-
-Scaffold proma/ in the current directory (or --root), vendor PROTOCOL.md, add the ProMa
-block to AGENTS.md, @AGENTS.md to CLAUDE.md, and .gitattributes.
-
-  --agent <id>   agent id for the first LOG line (default: $PROMA_AGENT, else "unknown")
-  --gemini       merge .gemini/settings.json (also done when .gemini/ exists)
-  --gemini-md    create GEMINI.md containing @AGENTS.md
-  --claude       create CLAUDE.md even without .claude/ or Claude Code
-  --pre-commit   install .git/hooks/pre-commit (only if none exists)
-  --force        re-scaffold even if proma/STATE.md exists (replaced files are saved in proma/.backup/<stamp>/)
-  --force-eol    allow rewriting a file whose line endings are mixed (refused by default)
-  --nested       allow a project inside a directory that already belongs to another ProMa project
-  --root <dir>   directory to scaffold (default: the current directory; init never walks up)
-`;
+const USAGE = buildHelp({
+  synopsis: 'proma init [name] [desc] [--agent <id>] [--gemini] [--gemini-md] [--claude] [--pre-commit] [--force] [--nested] [--root <dir>]',
+  description: 'Scaffold proma/ in the current directory (or --root), vendor PROTOCOL.md, add the ProMa block to\nAGENTS.md, @AGENTS.md to CLAUDE.md, and the .gitattributes line. Init never walks up: it scaffolds\nexactly where it is told, and refuses to nest inside a directory that already belongs to a ProMa project.',
+  options: [
+    ['--agent <id>', 'agent id for the first LOG line (default: env PROMA_AGENT, else "unknown")'],
+    ['--gemini', 'merge .gemini/settings.json (also done when .gemini/ exists)'],
+    ['--gemini-md', 'create GEMINI.md containing @AGENTS.md'],
+    ['--claude', 'create CLAUDE.md even without .claude/ or Claude Code'],
+    ['--pre-commit', 'install .git/hooks/pre-commit (only if none exists)'],
+    ['--force', 're-scaffold even if proma/STATE.md exists (replaced files are saved in proma/.backup/<stamp>/)'],
+    ['--force-eol', 'allow rewriting a file whose line endings are mixed (refused by default)'],
+    ['--nested', 'allow a project inside a directory that already belongs to another ProMa project'],
+    ['--root <dir>', 'directory to scaffold (default: the current directory)'],
+  ],
+  attention: 'refused: the project already exists, it would nest inside another one, or a write was refused',
+  example: 'proma init "My project" "what it is for" --agent claude-code/opus-5.5',
+});
 
 const SPEC = {
   flags: ['--gemini', '--gemini-md', '--claude', '--pre-commit', '--force', '--force-eol', '--nested'],

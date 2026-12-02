@@ -2,14 +2,26 @@
 // (PROTOCOL §9). Writes through fsx.writeAll (atomic write set). Never runs git.
 import { readFileSync } from 'node:fs';
 import { today } from '../lib/clock.mjs';
-import { EXIT, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { writeAll } from '../lib/fsx.mjs';
 import { loadProject } from '../lib/project.mjs';
 import { hasProma, resolveRoot } from '../lib/root.mjs';
 import { AGENT_ID_RE } from '../lib/spec.mjs';
 import { planTick } from '../lib/tick.mjs';
 
-const USAGE = 'Usage: proma tick [--force] [--dry-run] [--force-eol] [--agent <harness/model>] [--root <dir>]\n';
+const USAGE = buildHelp({
+  synopsis: 'proma tick [--force] [--dry-run] [--force-eol] [--agent <harness/model>] [--root <dir>]',
+  description: 'Run the mechanical daily tick (PROTOCOL section 9): archive finished records, flag stale inbox\nitems and tasks, self-heal STATE.md, re-render the views and bump last_tick.\nWrites files, never runs git.',
+  options: [
+    ['--force', 'run even if last_tick is today'],
+    ['--dry-run', 'print the summary and the files that would change; write nothing'],
+    ['--force-eol', 'allow rewriting files whose line endings are mixed (refused by default)'],
+    ['--agent <id>', 'agent id for the LOG lines and last_agent (default: env PROMA_AGENT, else proma-cli/<version>)'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, or the tick was refused (corrupt STATE.md, protocol skew, mixed line endings)',
+  example: 'proma tick --dry-run',
+});
 const SPEC = { flags: ['--force', '--dry-run', '--force-eol'], values: ['--agent', '--root'] };
 
 /** The agent the user named (PROMA_AGENT), else undefined: tick then keeps `last_agent`. */

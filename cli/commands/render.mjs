@@ -3,17 +3,21 @@ import { loadProject } from '../lib/project.mjs';
 import { renderViews } from '../lib/render.mjs';
 import { serializeText } from '../lib/text.mjs';
 import { writeAll } from '../lib/fsx.mjs';
-import { EXIT, failWith, noProject, parseOrUsage } from '../lib/cli-util.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage } from '../lib/cli-util.mjs';
 import { isProjectRoot, resolveRoot } from '../lib/root.mjs';
 import { assertWritable } from '../lib/guard.mjs';
 
-const USAGE = `Usage: proma render [--check] [--force-eol] [--root <dir>]
-
-Regenerate proma/TODO.md and proma/PROGRESS.md from the record files.
-  --check       do not write; exit 1 if a view is missing or stale
-  --force-eol   allow rewriting a view whose line endings are mixed (refused by default)
-  --root <dir>  project root (default: the nearest parent of the cwd that holds proma/STATE.md)
-`;
+const USAGE = buildHelp({
+  synopsis: 'proma render [--check] [--force-eol] [--root <dir>]',
+  description: 'Regenerate the derived views proma/TODO.md and proma/PROGRESS.md from the record files (PROTOCOL section 13).',
+  options: [
+    ['--check', 'do not write; exit 1 if a view is missing or stale'],
+    ['--force-eol', 'allow rewriting a view whose line endings are mixed (refused by default)'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, a view is stale (with --check), or a write was refused (protocol skew, mixed line endings)',
+  example: 'proma render --check',
+});
 
 const SPEC = { flags: ['--check', '--force-eol'], values: ['--root'] };
 

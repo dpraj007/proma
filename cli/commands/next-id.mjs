@@ -1,12 +1,21 @@
 // proma next-id <TASK|EPIC|IN|ADR> [--provisional] [--root <dir>]: print the next ID (§7).
-import { EXIT, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { currentBranch } from '../lib/git.mjs';
 import { nextId, nextProvisionalId, provisionalSlug } from '../lib/ids.mjs';
 import { loadProject } from '../lib/project.mjs';
 import { hasProma, resolveRoot } from '../lib/root.mjs';
 import { CORE_PREFIXES } from '../lib/spec.mjs';
 
-const USAGE = 'Usage: proma next-id <TASK|EPIC|IN|ADR> [--provisional] [--root <dir>]\n';
+const USAGE = buildHelp({
+  synopsis: 'proma next-id <TASK|EPIC|IN|ADR> [--provisional] [--root <dir>]',
+  description: 'Print the next free ID for a prefix (PROTOCOL section 7): the ID and a newline on stdout, nothing else.',
+  options: [
+    ['--provisional', 'print a provisional ID (TASK-<slug>-<n>) for unattended agents; not for EPIC'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, or the project could not be read',
+  example: 'proma next-id TASK',
+});
 const SPEC = { flags: ['--provisional'], values: ['--root'], positionals: { min: 1, max: 1 } };
 
 async function run(args, io) {

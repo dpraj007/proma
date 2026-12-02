@@ -3,11 +3,20 @@
 // environment. Always exits 0 for session-start; errors go to stderr only.
 import { resolve } from 'node:path';
 import { today } from '../lib/clock.mjs';
-import { EXIT, parseOrUsage } from '../lib/cli-util.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { FORMATS, buildContext, formatOutput, readStdin, workspaceFrom } from '../lib/hook.mjs';
 import { hasProma, resolveRoot } from '../lib/root.mjs';
 
-const USAGE = 'Usage: proma hook session-start [--format claude|agy|text] [--root <dir>]\n';
+const USAGE = buildHelp({
+  synopsis: 'proma hook session-start [--format claude|agy|text] [--root <dir>]',
+  description: 'Harness hook entry point: print the SessionStart context (current task, flags, handoff) for a\nharness. Reads the harness payload on stdin, never blocks a session and prints nothing outside a project.',
+  options: [
+    ['--format <name>', 'claude (default), agy or text; gemini and codex are aliases of claude'],
+    ROOT_OPTION,
+  ],
+  exitCodes: [[0, 'success, also when there is no project or something went wrong (errors go to stderr)'], [1, 'not used'], [2, 'usage error: an unknown subcommand or option']],
+  example: 'proma hook session-start --format claude',
+});
 const SPEC = { values: ['--format', '--root'], positionals: { min: 1, max: 1 } };
 export const STDIN_TIMEOUT_MS = 1000;
 export const DEADLINE_MS = 2000;
@@ -47,8 +56,7 @@ async function run(args, io) {
   const cli = parseOrUsage(io, 'hook', USAGE, args, SPEC);
   if (cli.exit !== undefined) return cli.exit;
   if (cli.parsed.positionals[0] !== 'session-start') {
-    io.stderr(`proma hook: unknown subcommand "${cli.parsed.positionals[0]}"\n${USAGE}`);
-    return EXIT.USAGE;
+    return usageError(io, 'hook', `unknown subcommand "${cli.parsed.positionals[0]}"`, USAGE);
   }
   // A real process (stdin not injected) gets the hard deadline; in-process callers do not.
   const disarm = typeof io.stdin === 'string' ? () => {} : armDeadline();
