@@ -1,22 +1,28 @@
-// `proma upgrade`
-import { parseCli, execute } from '../lib/init.mjs';
+// `proma upgrade [--force-eol] [--root <dir>]`
+import { ROOT_OPTION, buildHelp, execute, noProject, parseOrUsage } from '../lib/cli-util.mjs';
+import { isProjectRoot, resolveRoot } from '../lib/root.mjs';
 import { planUpgrade } from '../lib/upgrade.mjs';
 
-const USAGE = `Usage: proma upgrade [--force-eol]
+const USAGE = buildHelp({
+  synopsis: 'proma upgrade [--force-eol] [--root <dir>]',
+  description: 'Re-vendor proma/PROTOCOL.md from this tool and refresh the ProMa block in AGENTS.md. Refuses a v1\nproject (run `proma migrate`), a project whose protocol is newer than this tool, and one where\n`proma check` reports errors. Never commits.',
+  options: [
+    ['--force-eol', 'allow rewriting a file whose line endings are mixed (refused by default)'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, or the upgrade was refused (v1 project, newer protocol, check errors, mixed line endings)',
+  example: 'proma upgrade',
+});
 
-Re-vendor proma/PROTOCOL.md from this tool and refresh the ProMa block in
-AGENTS.md. Refuses a v1 project (run \`proma migrate\`) and a project whose
-protocol is newer than this tool, or one where \`proma check\` reports errors.
-Never commits.
-
-  --force-eol  allow rewriting a file whose line endings are mixed (refused by default)`;
-
-const OPTIONS = { 'force-eol': { type: 'boolean' } };
+const SPEC = { flags: ['--force-eol'], values: ['--root'] };
 
 async function run(args, io) {
-  const cli = parseCli('upgrade', USAGE, OPTIONS, args, io);
+  const cli = parseOrUsage(io, 'upgrade', USAGE, args, SPEC);
   if (cli.exit !== undefined) return cli.exit;
-  return execute(io, 'upgrade', () => planUpgrade(io.cwd, { env: io.env }), { forceEol: Boolean(cli.parsed.values['force-eol']) });
+  const { parsed } = cli;
+  const root = resolveRoot({ root: parsed.values['--root'], cwd: io.cwd });
+  if (!isProjectRoot(root)) return noProject(io, 'upgrade', root, { what: 'proma/STATE.md' });
+  return execute(io, 'upgrade', root, () => planUpgrade(root, { env: io.env }), { forceEol: parsed.flags.has('--force-eol') });
 }
 
 export default {

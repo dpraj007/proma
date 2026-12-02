@@ -25,7 +25,8 @@ test('a malformed terminal record is skipped with a note and tick keeps going (f
     const run = io(dir);
     assert.equal(await tick.run([], run.io), 0, run.err.join(''));
     const out = run.out.join('');
-    assert.match(out, /warning: TASK-003 is terminal but malformed/);
+    assert.match(run.err.join(''), /warning: TASK-003 is terminal but malformed/);
+    assert.doesNotMatch(out, /warning:/, 'warnings are not on stdout');
     assert.match(read(dir, 'proma/BACKLOG.md'), /### TASK-003 —/, 'the bad record stays in place');
     assert.match(out, /archived: TASK-008/, 'other records still move');
     assert.match(read(dir, 'proma/STATE.md'), /last_tick: 2026-12-09/);
@@ -37,7 +38,7 @@ test('planTick names the malformed record in notes only once and does not throw'
   try {
     write(dir, 'proma/BACKLOG.md', read(dir, 'proma/BACKLOG.md').replace('- opened: 2026-11-19\n', '- opened: 2026-11-19\n- nonsense line\n'));
     const plan = planTick(loadProject(dir), '2026-12-09', { agent: 'test/agent' });
-    assert.equal(plan.summary.split('TASK-003 is terminal but malformed').length, 2);
+    assert.equal(plan.warnings.join(' | ').split('TASK-003 is terminal but malformed').length, 2);
   } finally { cleanup(); }
 });
 
@@ -72,7 +73,8 @@ test('an unreadable derived view is skipped with a note, the rest of the tick ru
     mkdirSync(join(dir, 'proma/TODO.md'));
     const run = io(dir);
     assert.equal(await tick.run([], run.io), 0, run.err.join(''));
-    assert.match(run.out.join(''), /warning: proma\/TODO\.md is unreadable/);
+    assert.match(run.err.join(''), /warning: proma\/TODO\.md is unreadable/);
+    assert.doesNotMatch(run.out.join(''), /warning:/);
     assert.match(read(dir, 'proma/STATE.md'), /last_tick: 2026-12-09/);
     assert.match(read(dir, 'proma/PROGRESS.md'), /As of 2026-12-09/);
   } finally { cleanup(); }

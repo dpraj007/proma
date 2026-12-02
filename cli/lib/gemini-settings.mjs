@@ -11,7 +11,7 @@ import { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord } from 
 export { INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord };
 
 export const SETTINGS_PATH = '.gemini/settings.json';
-export const GEMINI_ENTRIES = Object.freeze(['AGENTS.md', 'GEMINI.md']);
+const GEMINI_ENTRIES = Object.freeze(['AGENTS.md', 'GEMINI.md']);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStringList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');

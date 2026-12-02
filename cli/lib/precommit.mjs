@@ -15,6 +15,9 @@ function toolVersion() {
 
 const NPX = `proma-cli@${toolVersion()}`;
 
+/** Where the hook lives, relative to the project root. */
+export const HOOK_PATH = '.git/hooks/pre-commit';
+
 /** The hook script written by init (and the only content uninstall removes, with LEGACY_HOOK_CONTENT). */
 export const HOOK_CONTENT = [
   '#!/bin/sh',

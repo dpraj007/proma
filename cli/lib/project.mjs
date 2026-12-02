@@ -3,7 +3,7 @@
 // that PROTOCOL §2 / §18 do not name are ignored.
 import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve, relative, sep } from 'node:path';
-import { PATHS, BLOCK_START_RE, BLOCK, parseLogLine, parseId, TYPES } from './spec.mjs';
+import { PATHS, BLOCK_START_RE, BLOCK, parseLogLine, parseId, TYPES, protocolMarker } from './spec.mjs';
 import { readText, serializeText } from './text.mjs';
 import { parseRecords } from './records.mjs';
 import { parseState } from './state.mjs';
@@ -18,8 +18,8 @@ const TYPE_BY_ROLE = { roadmap: 'epic', backlog: 'task', inbox: 'in' };
 /** Hard limits: this CLI reads attacker-controlled repos (hooks, pre-commit). */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_DIR_FILES = 500;
-export const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
-export const TOO_LARGE = 'file too large (>2 MB)';
+const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+const TOO_LARGE = 'file too large (>2 MB)';
 const TOTAL_LARGE = 'project too large (>64 MB read in total)';
 
 const posix = (p) => p.split(sep).join('/');
@@ -168,8 +168,7 @@ function loadExtensions(root, files, unreadable) {
 
 function vendoredProtocol(file) {
   if (!file) return { present: false, version: null };
-  const m = /^<!-- proma-protocol: (\S+) -->/.exec(file.text.split('\n')[0] ?? '');
-  return { present: true, version: m ? m[1] : null };
+  return { present: true, version: protocolMarker(file.text) };
 }
 
 function deepFreeze(value) {

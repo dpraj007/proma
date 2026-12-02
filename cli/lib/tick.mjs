@@ -1,8 +1,8 @@
 // Daily tick (PROTOCOL §9) as a planner: planTick reads a loaded project model
 // and returns the full set of file changes. It never writes and never runs git;
 // the `tick` command writes the changes through fsx.writeAll.
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, parse, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, daysBetween, isValidDate, monthOf } from './clock.mjs';
 import { PromaError } from './errors.mjs';
@@ -30,15 +30,6 @@ const ev = (subject, event, text) => ({ subject, event, text });
 const names = (records) => records.map((r) => r.id);
 const splitList = (value) => (value ?? 'none').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Walk up from `start` to the directory that holds `proma/`; null if there is none. */
-export function findRoot(start) {
-  const isProject = (dir) => existsSync(join(dir, PATHS.dir)) && statSync(join(dir, PATHS.dir)).isDirectory();
-  for (let dir = resolve(start); ; dir = dirname(dir)) {
-    if (isProject(dir)) return dir;
-    if (dir === parse(dir).root) return null;
-  }
-}
 
 /** A needed file that exists but cannot be read must stop the tick: recreating it would overwrite it. */
 function refuseUnreadable(model) {
@@ -322,14 +313,14 @@ function summarize(ctx) {
     ...list('archived', ctx.moved), ...list('answered (apply them, PROTOCOL §10)', named('answered')),
     ...list('resolved', named('resolved')), ...list('unblocked', named('unblocked')),
     ...list('red', tagged('red')), ...list('yellow', tagged('yellow')), ...list('healed', healed),
-    ...ctx.notes.map((n) => `warning: ${n}`),
     `next task: ${next ? `${next.id} (${next.values.priority}) ${cleanLine(next.title, TITLE_MAX)}` : 'none pickable'}`,
   ].map((line) => cleanLine(line)).join('\n');
 }
 
 /**
  * Plan the tick (§9). Pure: reads only the model (and the spec templates when a
- * file must be recreated). Returns { due, changes: [{ path, content }], summary, counts }.
+ * file must be recreated). Returns { due, changes: [{ path, content }], summary, warnings, counts }
+ * (`warnings` are problems the tick worked around; they are not part of `summary`).
  * `due` is false, and nothing changes, when last_tick is today or later unless `force`.
  * @param {object} model loadProject() result
  * @param {string} today YYYY-MM-DD
@@ -341,12 +332,12 @@ export function planTick(model, today, { force = false, agent, logAgent = DEFAUL
   const due = isDue(model, today);
   if (!due && !force) {
     const last = model.state?.frontmatter.values.last_tick;
-    return { due: false, changes: [], summary: `tick not due (last_tick ${last}, today ${today})`, counts: null };
+    return { due: false, changes: [], summary: `tick not due (last_tick ${last}, today ${today})`, warnings: [], counts: null };
   }
   assertWritable(model);
   refuseUnreadable(model);
   const steps = [applyAnswers, cleanReferences, resolveAnswered, archiveTerminal, flagInbox, flagTasks, healBlocked, healState, reportDuplicates, finish];
   const who = { agent: agent ?? logAgent, setAgent: agent !== undefined };
   const ctx = steps.reduce((c, step) => step(c), bootstrap(model, today, who, specDir));
-  return { due, changes: collectChanges(ctx, renderFinal(ctx)), summary: summarize(ctx), counts: ctx.counts };
+  return { due, changes: collectChanges(ctx, renderFinal(ctx)), summary: summarize(ctx), warnings: ctx.notes.map((n) => cleanLine(n)), counts: ctx.counts };
 }

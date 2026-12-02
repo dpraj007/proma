@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // proma: ProMa 2.0 command line. Dispatches to cli/commands/<name>.mjs modules,
 // each exporting { name, summary, usage, run(args, io) -> exit code }.
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -26,20 +26,50 @@ function version() {
   return JSON.parse(readFileSync(join(HERE, '..', 'package.json'), 'utf8')).version;
 }
 
+const HELP_FOOTER = [
+  'Every command finds its project from the current directory upwards (the nearest proma/STATE.md) and',
+  'accepts --root <dir> to name it. `proma init` never walks up.',
+  '',
+  'Exit codes:',
+  '  0  success',
+  '  1  the project needs attention: check errors, a stale view, an overdue tick, a refused write, no project here',
+  '  2  usage error or internal error (tick-status also returns 2 for "no proma/ here")',
+  '',
+  'Output: results go to stdout; warnings, notes and errors go to stderr.',
+].join('\n');
+
 function help() {
   const width = Math.max(...Object.keys(COMMANDS).map((n) => n.length));
   const lines = Object.entries(COMMANDS).map(([n, s]) => `  ${n.padEnd(width)}  ${s}`);
-  return `proma - ProMa 2.0 project management CLI\n\nUsage: proma <command> [options]\n       proma <command> --help\n\nCommands:\n${lines.join('\n')}\n\nOptions:\n  -h, --help     show this help\n  -v, --version  print the version\n\nProtocol: proma/PROTOCOL.md (spec/PROTOCOL.md in the package)\n`;
+  return `proma - ProMa 2.0 project management CLI
+
+Usage: proma <command> [options]
+       proma <command> --help
+
+Commands:
+${lines.join('\n')}
+
+Options:
+  -h, --help     show this help
+  -v, --version  print the version
+
+${HELP_FOOTER}
+
+Protocol: proma/PROTOCOL.md (spec/PROTOCOL.md in the package)
+`;
 }
 
-async function loadCommand(name) {
-  try {
-    const mod = await import(pathToFileURL(join(HERE, 'commands', `${name}.mjs`)).href);
-    return mod.default;
-  } catch (e) {
-    if (e && e.code === 'ERR_MODULE_NOT_FOUND' && String(e.message).includes(`${name}.mjs`)) return null;
-    throw e;
-  }
+const COMMANDS_DIR = join(HERE, 'commands');
+
+/**
+ * The default export of `<dir>/<name>.mjs`, or null when that file does not exist.
+ * Anything else that goes wrong, such as a broken import inside an existing command, is thrown: it is
+ * an internal error and must not pose as "not available".
+ */
+export async function loadCommand(name, dir = COMMANDS_DIR) {
+  const file = join(dir, `${name}.mjs`);
+  if (!existsSync(file)) return null;
+  return (await import(pathToFileURL(file).href)).default;
 }
 
 const defaultIo = () => ({
@@ -75,7 +105,7 @@ async function runCommand(name, args, io) {
       return 2;
     }
     if (args.includes('--help') || args.includes('-h')) {
-      io.stdout(cmd.usage);
+      io.stdout(cmd.usage.endsWith('\n') ? cmd.usage : `${cmd.usage}\n`);
       return 0;
     }
     return await cmd.run(args, io);

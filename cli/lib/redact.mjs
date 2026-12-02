@@ -4,7 +4,7 @@
 // quantifiers, and the patterns that scan arbitrary prose start only at the
 // beginning of a character run (lookbehind) so a long line cannot go quadratic.
 
-export const REDACTED = '[redacted]';
+const REDACTED = '[redacted]';
 const MAX_SNIPPET = 200;
 
 // `group` is the capture that is the secret (default: the whole match). `hint` is a cheap

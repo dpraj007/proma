@@ -74,14 +74,15 @@ test('--agent and PROMA_AGENT set the agent id; a bad id or flag exits 2', async
   assert.match(b.err.join(''), /bad agent id/);
   const c = makeIo(dir);
   assert.equal(await tick.run(['--bogus'], c.io), 2);
-  assert.match(c.err.join(''), /unknown argument/);
+  assert.match(c.err.join(''), /unknown option --bogus/);
   cleanup();
 });
 
-test('no proma/ directory exits 2; a corrupt STATE exits 1 without writing', async () => {
+test('no proma/ directory exits 1; a corrupt STATE exits 1 without writing', async () => {
   const none = tempDir();
   const a = makeIo(none.dir);
-  assert.equal(await tick.run([], a.io), 2);
+  assert.equal(await tick.run([], a.io), 1);
+  assert.match(a.err.join(''), /no ProMa project found/);
   none.cleanup();
   const { dir, cleanup } = tempCopy(fixture('v2-valid'));
   writeFileSync(join(dir, 'proma/STATE.md'), '# nothing\n');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { main, COMMANDS } from '../../cli/proma.mjs';
+import { main, COMMANDS, loadCommand } from '../../cli/proma.mjs';
 import { REPO, tempDir } from './_helpers.mjs';
 
 const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
@@ -58,16 +58,29 @@ test('<command> --help prints the command usage', async () => {
   assert.match(buf.out, /proma render/);
 });
 
-test('a command that throws becomes exit 2 with a message, never a stack', async () => {
+test('an unexpected failure becomes exit 2 with a message, never a stack', async () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    mkdirSync(join(dir, 'proma'), { recursive: true });
+    writeFileSync(join(dir, 'proma', 'STATE.md'), '---\nprotocol: 2.0\n---\n');
+    const { buf, io } = capture(dir);
+    const code = await main(['render'], { ...io, stdout: () => { throw new Error('stdout closed'); } });
+    assert.equal(code, 2);
+    assert.match(buf.err, /^proma render: stdout closed\n$/);
+    assert.doesNotMatch(buf.err, /\n\s+at /);
+  } finally {
+    cleanup();
+  }
+});
+
+test('a write the project refuses is exit 1, not an internal error', async () => {
   const { dir, cleanup } = tempDir();
   try {
     mkdirSync(join(dir, 'proma', 'TODO.md'), { recursive: true }); // a directory where a view belongs
-    writeFileSync(join(dir, 'proma', 'STATE.md'), 'not frontmatter');
+    writeFileSync(join(dir, 'proma', 'STATE.md'), '---\nprotocol: 2.0\n---\n');
     const { buf, io } = capture(dir);
-    const code = await main(['render'], io);
-    assert.equal(code, 2);
+    assert.equal(await main(['render'], io), 1);
     assert.match(buf.err, /^proma render: /);
-    assert.doesNotMatch(buf.err, /\n\s+at /);
   } finally {
     cleanup();
   }
@@ -79,4 +92,17 @@ test('the script runs as a real process', () => {
   assert.equal(ok.status, 0);
   assert.equal(ok.stdout.trim(), pkg.version);
   assert.equal(run(['nope']).status, 2);
+});
+
+test('loadCommand: a missing module is null, a broken transitive import is an error', async () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    writeFileSync(join(dir, 'ok.mjs'), 'export default { name: "ok" };\n');
+    writeFileSync(join(dir, 'broken.mjs'), "import './absent-helper.mjs';\nexport default {};\n");
+    assert.equal((await loadCommand('ok', dir)).name, 'ok');
+    assert.equal(await loadCommand('gone', dir), null);
+    await assert.rejects(loadCommand('broken', dir), (e) => e.code === 'ERR_MODULE_NOT_FOUND' && /absent-helper/.test(e.message));
+  } finally {
+    cleanup();
+  }
 });

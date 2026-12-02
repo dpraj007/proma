@@ -1,24 +1,25 @@
 // proma render [--check] [--root <dir>]: regenerate the derived views (PROTOCOL §13).
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { loadProject } from '../lib/project.mjs';
 import { renderViews } from '../lib/render.mjs';
 import { serializeText } from '../lib/text.mjs';
 import { writeAll } from '../lib/fsx.mjs';
-import { parseArgs, projectRoot } from '../lib/args.mjs';
-import { PromaError } from '../lib/errors.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage } from '../lib/cli-util.mjs';
+import { isProjectRoot, resolveRoot } from '../lib/root.mjs';
 import { assertWritable } from '../lib/guard.mjs';
 
-const USAGE = `Usage: proma render [--check] [--force-eol] [--root <dir>]
+const USAGE = buildHelp({
+  synopsis: 'proma render [--check] [--force-eol] [--root <dir>]',
+  description: 'Regenerate the derived views proma/TODO.md and proma/PROGRESS.md from the record files (PROTOCOL section 13).',
+  options: [
+    ['--check', 'do not write; exit 1 if a view is missing or stale'],
+    ['--force-eol', 'allow rewriting a view whose line endings are mixed (refused by default)'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, a view is stale (with --check), or a write was refused (protocol skew, mixed line endings)',
+  example: 'proma render --check',
+});
 
-Regenerate proma/TODO.md and proma/PROGRESS.md from the record files.
-  --check       do not write; exit 1 if a view is missing or stale
-  --force-eol   allow rewriting a view whose line endings are mixed (refused by default)
-  --root <dir>  project root (default: current directory)
-`;
-
-/** Refusals that are the user's to act on (exit 1); any other failure keeps the generic exit 2. */
-const REFUSALS = ['E_SKEW', 'E_MIXED_EOL'];
+const SPEC = { flags: ['--check', '--force-eol'], values: ['--root'] };
 
 const VIEWS = [
   { key: 'todo', path: 'proma/TODO.md' },
@@ -36,38 +37,33 @@ function staleViews(model) {
   });
 }
 
+function check(stale, io) {
+  stale.forEach((v) => io.stdout(`${v.path} is ${v.missing ? 'missing' : 'stale'}\n`));
+  if (stale.length === 0) io.stdout('views are up to date\n');
+  return stale.length === 0 ? EXIT.OK : EXIT.ATTENTION;
+}
+
 async function run(args, io) {
-  const parsed = parseArgs(args, { flags: ['--check', '--force-eol'], values: ['--root'] });
-  if (!parsed.ok) {
-    io.stderr(`proma render: ${parsed.error}\n${USAGE}`);
-    return 2;
-  }
-  const root = projectRoot(parsed, io);
-  if (!existsSync(join(root, 'proma', 'STATE.md'))) {
-    io.stderr(`proma render: no proma/STATE.md under ${root}. Run \`proma init\` first.\n`);
-    return 1;
-  }
+  const cli = parseOrUsage(io, 'render', USAGE, args, SPEC);
+  if (cli.exit !== undefined) return cli.exit;
+  const { parsed } = cli;
+  const root = resolveRoot({ root: parsed.values['--root'], cwd: io.cwd });
+  if (!isProjectRoot(root)) return noProject(io, 'render', root, { what: 'proma/STATE.md' });
   const model = loadProject(root);
   const stale = staleViews(model);
-  if (parsed.flags.has('--check')) {
-    stale.forEach((v) => io.stdout(`${v.path} is ${v.missing ? 'missing' : 'stale'}\n`));
-    if (stale.length === 0) io.stdout('views are up to date\n');
-    return stale.length === 0 ? 0 : 1;
-  }
+  if (parsed.flags.has('--check')) return check(stale, io);
   if (stale.length === 0) {
     io.stdout('views are up to date\n');
-    return 0;
+    return EXIT.OK;
   }
   try {
     assertWritable(model);
     writeAll(root, stale.map(({ path, content }) => ({ path, content })), { forceEol: parsed.flags.has('--force-eol') });
   } catch (err) {
-    if (!(err instanceof PromaError) || !REFUSALS.includes(err.code)) throw err;
-    io.stderr(`proma render: ${err.message}\n`);
-    return 1;
+    return failWith(io, 'render', err);
   }
   stale.forEach((v) => io.stdout(`wrote ${v.path}\n`));
-  return 0;
+  return EXIT.OK;
 }
 
 export default { name: 'render', summary: 'regenerate TODO.md and PROGRESS.md', usage: USAGE, run };

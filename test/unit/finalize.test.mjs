@@ -354,11 +354,11 @@ test('--root is honoured and an unknown option exits 2', async () => {
   }
 });
 
-test('no proma/ directory: exit 2', async () => {
+test('no proma/ directory: exit 1', async () => {
   const { dir, cleanup } = tempCopy(join(fixture('v2-valid'), 'proma', 'archive'));
   try {
     const { buf, io } = capture(dir);
-    assert.equal(await finalizeCmd.run([], io), 2);
+    assert.equal(await finalizeCmd.run([], io), 1);
     assert.match(buf.err, /no proma\//);
   } finally {
     cleanup();

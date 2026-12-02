@@ -37,15 +37,15 @@ The single code source for PROTOCOL.md. `test/unit/spec-drift.test.mjs` parses t
 | Export | Meaning |
 |---|---|
 | `PROTOCOL_VERSION` `'2.0'`, `PROTOCOL_MAJOR` `2`, `PROTOCOL_MINOR` `0` | §21 |
-| `PATHS` | `{ agents, claude, gitattributes, dir, protocol, state, roadmap, backlog, inbox, log, extensions, decisions, archive, todo, progress }`, root-relative POSIX paths (`decisions`/`archive` are directories) |
+| `PATHS` | `{ agents, claude, geminiMd, gitattributes, dir, protocol, state, roadmap, backlog, inbox, log, extensions, decisions, archive, todo, progress }`, root-relative POSIX paths (`decisions`/`archive` are directories) |
 | `ARCHIVE_NAME_RE`, `GITATTRIBUTES_LINE` | `YYYY-MM.md` (month 01-12); `'proma/LOG.md merge=union'` |
 | `ENUMS` | `{ taskStatus, priority, epicStatus, inboxStatus, inboxGate, adrStatus, flag, handoffState }`: arrays of lowercase strings (§6) |
 | `ENUM_TITLES` | labels of the §6 table to `ENUMS` keys |
 | `TYPES` `['epic','task','in','adr']`, `TYPE_INFO` | `TYPE_INFO[type] = { prefix, file, statusEnum }` (`file` is null for adr) |
 | `CORE_PREFIXES`, `PREFIX_TO_TYPE` | `['EPIC','TASK','IN','ADR']`; `{ EPIC:'epic', TASK:'task', IN:'in', ADR:'adr' }` |
-| `TERMINAL_STATUSES`, `TRANSITIONS` | terminal statuses per type; `TRANSITIONS[type][from] = [to, ...]` (§6) |
+| `TRANSITIONS`, `isTerminal` | `TRANSITIONS[type][from] = [to, ...]` (§6); `isTerminal(type, status)` |
 | `ID_PATTERNS` | `ID_PATTERNS[PREFIX] = { final: RegExp, provisional: RegExp\|null }` (§7) |
-| `ID_MIN_WIDTH`, `CUSTOM_PREFIX_RE`, `ID_SHAPE_RE`, `PROVISIONAL_SLUG_MAX` | padding widths `{EPIC:2,TASK:3,IN:3,ADR:3}`; `^[A-Z]{2,6}$`; `^([A-Z]{2,6})-\S+$`; `12` |
+| `CUSTOM_PREFIX_RE`, `PROVISIONAL_SLUG_MAX` | `^[A-Z]{2,6}$`; `12` |
 | `HEADING_RE`, `FIELD_LINE_RE`, `FIELD_KEY_RE`, `PART_HEADING_RE` | §3 grammar. `HEADING_RE = /^### (\S+) — (\S.*)$/` (em dash U+2014). `FIELD_LINE_RE` captures `[key, value]`. `PART_HEADING_RE = /^#### (\S[^\n]*)$/` is linear on purpose: it captures the rest of the line, so callers `.trim()` the name (a lazy group before `\s*$` is quadratic) |
 | `DATE_RE`, `AGENT_ID_RE`, `AGENT_UNKNOWN` | shape only (use `isValidDate` for the calendar); §15 regex; `'unknown'` |
 | `ANSWER_PLACEHOLDER` | `'<!-- answer below this line -->'` |
@@ -56,11 +56,9 @@ The single code source for PROTOCOL.md. `test/unit/spec-drift.test.mjs` parses t
 | `BUDGETS` | `{ stateBytes: 8192, agentsBlockStartBytes: 20480, blockLines: 20, blockBytes: 1536, skillLines: 150 }` |
 | `FIELDS` | per-type field tables (§4): `FIELDS[type][key] = { req: 'R'\|'C'\|'O', kind, enum?, prefix?, whenStatus?, iff? }`; types `task epic in adr extension`. `kind` is `enum` (`enum` names an `ENUMS` key), `date`, `id` (`prefix` = required ID prefix), `blocked_by`, `idlist`, `text`. For `C` fields `whenStatus` lists the statuses that require it and `iff: true` means it must be absent otherwise (`closed-mismatch`) |
 | `BODY_PARTS` | `BODY_PARTS[type] = { required: [...], optional: [...] }` of `####` part names |
-| `REF_FIELDS` | `{ task:['epic'], epic:['signoff'], in:['affects'], adr:['affects','superseded_by'] }`: fields that reference other records |
 | `STATE_KEYS` | ordered `[{ key, kind, prefix?, neutral }]`; `neutral` is the self-heal value for a missing key; `STATE_KEY_NAMES` is the key list |
-| `HANDOFF_FIELDS`, `HANDOFF_FIELD_NAMES`, `STATE_SECTIONS` | `[{ key, kind, enum?, prefix? }]`; `['Flags','Handoff']` |
+| `HANDOFF_FIELDS`, `HANDOFF_FIELD_NAMES` | `[{ key, kind, enum?, prefix? }]` |
 | `RULES`, `RULE_NAMES` | the 41 §22 rules, in table order: `{ name, severities: ['error'\|'warning', ...], section, strict }`. `strict` is the severity under `--strict` (only `provisional-id`: `'error'`), else null. Rules with two severities (`blocked-mismatch`, `protocol-skew`) list both; the variant is chosen by the checker |
-| `ADR_SLUG_MAX` | `50` |
 
 ### Functions
 
@@ -251,7 +249,7 @@ newestMentionDate(model.log, 'TASK-004');   // '2026-12-01'
 
 **`loadProject(rootDir) -> model`** (rootDir contains `proma/`). Throws only `E_ROOT` if `rootDir` is not a directory. Missing and unreadable files are recorded, never thrown. Files under `proma/` that §2 and §18 do not name are ignored. The model is deeply frozen.
 
-**Read limits** (this CLI runs on repos that may be hostile): a file over `MAX_FILE_BYTES` (2 MB, checked with `statSync` before reading) or that is not a regular file is skipped and recorded in `unreadable`; `decisions/`, `archive/` and registered extension directories list at most `MAX_DIR_FILES` (500) `*.md` files (the overflow is one `unreadable` entry for the directory); at most `MAX_TOTAL_BYTES` (64 MB) are read in total. `check` reports each as a `missing-file` finding (`unreadableFiles`). `refusalFor(fullPath)` is the shared pre-read test (the reason, or `null`).
+**Read limits** (this CLI runs on repos that may be hostile): a file over `MAX_FILE_BYTES` (2 MB, checked with `statSync` before reading) or that is not a regular file is skipped and recorded in `unreadable`; `decisions/`, `archive/` and registered extension directories list at most `MAX_DIR_FILES` (500) `*.md` files (the overflow is one `unreadable` entry for the directory); at most 64 MB are read in total. `check` reports each as a `missing-file` finding (`unreadableFiles`). `refusalFor(fullPath)` is the shared pre-read test (the reason, or `null`).
 
 ```
 model = {
@@ -348,7 +346,7 @@ isRepo(root);                                            // false when git is mi
   - Failure: throws `PromaError` `E_WRITE` with `details = { changed: string[], failed: string, backups: string[], backupDir? }` (files already replaced, the file that failed, backup copies made); temp files are always removed. There is no rollback: the backups are the recovery path. `E_ARGS` for a malformed `files` argument.
   - Content is written as UTF-8; pass the string from `serializeText(...)` to keep EOL and BOM.
 - **`resolveInside(rootDir, path) -> absolutePath`**: the lexical path check used by `writeAll`; throws `E_PATH`.
-- **`fsx-safe.mjs`**: `linkInfo(root, rel) -> { link, real, inside, at, last }`, `sameFile(root, relA, relB)`, `refuseLinksInProma(root, rel)`, `safeTarget(root, rel, abs, isDelete)`. **`fsx-backup.mjs`**: `BACKUP_ROOT`, `GITIGNORE_LINE`, `ignoresBackups(text)`, `stamp(date)`, `createBackupDir`, `backupItems`.
+- **`fsx-safe.mjs`**: `linkInfo(root, rel) -> { link, real, inside, at, last }`, `sameFile(root, relA, relB)`, `refuseLinksInProma(root, rel)`, `safeTarget(root, rel, abs, isDelete)`. **`fsx-backup.mjs`**: `BACKUP_ROOT`, `GITIGNORE_LINE`, `ignoresBackups(text)`, `stamp(date)`, `backupItems`.
 ```js
 const r = writeAll(root, [{ path: 'proma/TODO.md', content: views.todo, backup: true }, { path: 'proma/PROGRESS.md', content: views.progress }]);
 r.written;   // ['proma/PROGRESS.md', 'proma/TODO.md']
@@ -358,7 +356,7 @@ writeAll(root, [{ path: '../x', content: '' }]);   // throws E_PATH
 
 ## guard.mjs (protocol skew, §21)
 
-**`assertWritable(model, tool = TOOL)`** throws `PromaError` `E_SKEW` when STATE's `protocol:` is not `MAJOR.MINOR`, is another MAJOR or a newer MINOR than the tool, or the vendored `proma/PROTOCOL.md` marker is (an older MINOR, a missing `protocol:` key and an unparseable marker pass; `check` reports those). Used by `tick`, `render` (not `--check`), `finalize-ids`, `upgrade`, `uninstall` (not `--purge`) and `init --force`. Also exports `TOOL`, `skewError(what, version, tool)` and `protocolProblem(model, tool)`.
+**`assertWritable(model, tool = TOOL)`** throws `PromaError` `E_SKEW` when STATE's `protocol:` is not `MAJOR.MINOR`, is another MAJOR or a newer MINOR than the tool, or the vendored `proma/PROTOCOL.md` marker is (an older MINOR, a missing `protocol:` key and an unparseable marker pass; `check` reports those). Used by `tick`, `render` (not `--check`), `finalize-ids`, `upgrade`, `uninstall` (not `--purge`) and `init --force`. Also exports `TOOL` and `skewError(what, version, tool)`.
 
 ## install-record.mjs, json-scan.mjs, precommit.mjs
 
@@ -368,10 +366,41 @@ writeAll(root, [{ path: '../x', content: '' }]);   // throws E_PATH
 
 ## tick.mjs notes
 
-`planTick(model, today, { force, agent, logAgent, specDir })`: `agent` (from `--agent` / `PROMA_AGENT`) is written to `last_agent` and the LOG lines; without it `last_agent` is kept and LOG lines use `logAgent` (default `proma-cli/unknown`; the command passes `proma-cli/<version>`). Throws `E_SKEW` (guard) and `E_UNREADABLE` (a needed file exists but cannot be read; unreadable views are skipped with a note). A terminal record that cannot be archived (malformed) stays in place with a warning naming its ID; one already stored identically in `archive/` is only dropped from its live file (a half-finished tick can be re-run). The summary is passed through `cleanLine` (controls and bidi stripped, the next-task title capped at 80).
+`planTick(model, today, { force, agent, logAgent, specDir })`: `agent` (from `--agent` / `PROMA_AGENT`) is written to `last_agent` and the LOG lines; without it `last_agent` is kept and LOG lines use `logAgent` (default `proma-cli/unknown`; the command passes `proma-cli/<version>`). Throws `E_SKEW` (guard) and `E_UNREADABLE` (a needed file exists but cannot be read; unreadable views are skipped with a note). A terminal record that cannot be archived (malformed) stays in place with a warning naming its ID; one already stored identically in `archive/` is only dropped from its live file (a half-finished tick can be re-run). The summary is passed through `cleanLine` (controls and bidi stripped, the next-task title capped at 80). `planTick` returns `{ due, changes, summary, warnings, counts }`: `warnings` are the problems the tick worked around (malformed records, unreadable views, duplicate IDs); they are not part of `summary`, and the command prints them on stderr.
+
+## Command conventions
+
+Every command module (`cli/commands/<name>.mjs`) follows these five rules. A new command (such as `migrate`) must too; `test/unit/conventions.test.mjs` and `test/unit/help.test.mjs` check them for every command that exists.
+
+A command module default-exports `{ name, summary, usage, run(args, io) -> exit code }`. `io` is `{ cwd, env, stdout(s), stderr(s) }` (`stdin` is a string only in tests). `cli/proma.mjs` dispatches and answers `--help`/`-h` itself before `run` is called, so a command never handles help.
+
+**1. Root (`root.mjs`).** Every command accepts `--root <dir>` and finds its project with `resolveRoot({ root, cwd })`:
+1. an explicit `--root` wins (resolved against `io.cwd`);
+2. otherwise walk up from `io.cwd` to the nearest directory containing `proma/STATE.md`, stopping at the filesystem root;
+3. otherwise `io.cwd` itself (the command then reports "no ProMa project", or, for `init`/`uninstall`, works there).
+
+`hasProma(root)` (a `proma/` directory exists) is what "there is a project" means to commands that can repair or lint a broken one (`check`, `tick`, `next-id`, `tick-status`, `finalize-ids`, `hook`); `render` and `upgrade` need `isProjectRoot(root)` (`proma/STATE.md`). `init` is the exception to the walk-up: it targets `--root` or `io.cwd` exactly (`init` from `src/deep` scaffolds `src/deep/proma`), and refuses with exit 1 when a strict ancestor already has `proma/STATE.md` (`findEnclosingProject`), unless `--nested` is given. That check is skipped when the target is itself a project (then `init` says "already set up", or re-scaffolds with `--force`).
+
+**2. Arguments (`args.mjs`).** One parser: `parseArgs(args, { flags, values, aliases, positionals: { min, max } })` returns `{ ok: true, flags: Set, values: { '--root': 'x' }, positionals }` or `{ ok: false, error }`. A value option takes `--opt value` or `--opt=value` and never swallows a following `--flag` (`tick --agent --force` is an error); an empty value is an error; `--` ends option parsing; an unknown option, a flag given a value, too many or too few positionals are errors. The default is NO positionals, so a command that takes none rejects them (`proma render x`). Wrap it with `parseOrUsage(io, name, usage, args, spec)` from `cli-util.mjs`, which prints `proma <name>: <error>` plus the `Usage:` line on stderr and returns `{ exit: 2 }`.
+
+**3. Exit codes.** Defined as `EXIT` in `cli-util.mjs`; documented in every `--help` and in `proma --help`.
+
+| Code | Meaning |
+|---|---|
+| 0 | success (including `--dry-run`, "nothing to do", a fresh tick) |
+| 1 | the project needs attention: `check` errors, a stale `render --check`, an overdue `tick-status`, a refused write (protocol skew, mixed line endings, a symlink in `proma/`, a failed write), an existing project (`init`), nesting (`init`), a corrupt STATE, and "no ProMa project here" |
+| 2 | usage error (unknown option, missing value, stray argument, bad agent id or prefix) or an internal/unexpected error (a bug or a closed stdout, reported as `proma <name>: <message>` without a stack; set `PROMA_DEBUG` for one) |
+
+Exceptions, both deliberate: `tick-status` returns **2** (not 1) for "no proma/ here", so a script can tell "overdue" (1) from "not a project" (2); `hook session-start` returns **0** whenever it ran, even outside a project or after an internal fault (errors go to stderr), because a hook must never fail a session. `failWith(io, name, err)` maps a `PromaError` to its code (`exitFor`: `E_ARGS` is 2, every other code is 1) and rethrows anything else, which the dispatcher turns into exit 2.
+
+**4. Streams.** Primary results go to **stdout**: `check` findings (or `--json`), `tick` and `finalize-ids` summaries and mappings, the written-file list of `init`/`upgrade`/`uninstall` (and the backup line), `render` messages, the ID `next-id` prints (and nothing else), the `tick-status` line, the `hook` context. Warnings, notes and errors go to **stderr**: `tick` warnings (`warning: ...`), `init` notes (hook snippet, a symlink left alone) and warnings, every usage and "no project" message, every refusal. `check` prints its one-line summary (`proma check: ok`) on stderr as a trailer, so stdout is exactly the findings (empty for a clean project).
+
+**5. Help.** A command's `usage` is its full help text, built with `buildHelp({ synopsis, description, options, attention | exitCodes, example })` and `ROOT_OPTION` from `cli-util.mjs`: the `Usage:` line, a description, the options (with `--root` and `-h, --help`), the exit-code table and one example, ending with a single newline. `proma <command> --help` prints exactly `usage`; usage errors print only its first line. `proma --help` lists every registered command (in `COMMANDS`, including ones whose module is not built yet: the dispatcher says "not available in this build yet", exit 2) and the conventions above. `loadCommand(name)` returns `null` only when `cli/commands/<name>.mjs` does not exist; any other import failure is an internal error (exit 2).
+
+**Shared helpers (`cli-util.mjs`).** `EXIT`, `parseOrUsage`, `usageError`, `noProject(io, name, root, { what, code })`, `failWith`, `buildHelp`, `ROOT_OPTION`, and the plan cycle used by `init`/`upgrade`/`uninstall`: `readIf(root, rel)`, `applyPlan(root, plan, { forceEol })`, `report(io, command, plan, result)`, `execute(io, command, root, build, { forceEol })` (runs `build()`, which returns `{ error, exitCode? }` or a change set, then applies and reports it).
 
 ---
 
 ## Module map and sizes
 
-`spec` (constants) <- `clock`, `text`, `redact`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `ext-pattern`, `project`, `log` <- `render`, `hook`. `git`, `fsx` (+ `fsx-safe`, `fsx-backup`), `errors` stand alone; `guard` reads the model; `tick`, `init`, `upgrade`, `uninstall`, `inject`, `gemini-settings` (+ `install-record`, `json-scan`, `precommit`) build change sets for `writeAll`; `finalize` plans ID rewrites. `cli/proma.mjs` dispatches to `cli/commands/<name>.mjs`. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").
+`spec` (constants) <- `clock`, `text`, `redact`, `frontmatter`, `records` (+ internal `records-parse`, `records-edit`) <- `state`, `ext-pattern`, `project`, `log` <- `render`, `hook`. `git`, `fsx` (+ `fsx-safe`, `fsx-backup`), `errors` stand alone; `guard` reads the model; `tick`, `init`, `upgrade`, `uninstall`, `inject`, `gemini-settings` (+ `install-record`, `json-scan`, `precommit`) build change sets for `writeAll`; `finalize` plans ID rewrites. `root`, `args` and `cli-util` serve the command modules (see "Command conventions"). `cli/proma.mjs` dispatches to `cli/commands/<name>.mjs`. Every file is <= 400 lines and every function <= 50 lines (enforced by `test/unit/constraints.test.mjs`, which also enforces "node: builtins only").

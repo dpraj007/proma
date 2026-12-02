@@ -1,14 +1,28 @@
-// proma tick [--force] [--dry-run] [--force-eol] [--agent <id>]: the mechanical daily tick
+// proma tick [--force] [--dry-run] [--force-eol] [--agent <id>] [--root <dir>]: the mechanical daily tick
 // (PROTOCOL §9). Writes through fsx.writeAll (atomic write set). Never runs git.
 import { readFileSync } from 'node:fs';
 import { today } from '../lib/clock.mjs';
-import { PromaError } from '../lib/errors.mjs';
+import { EXIT, ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
 import { writeAll } from '../lib/fsx.mjs';
 import { loadProject } from '../lib/project.mjs';
+import { hasProma, resolveRoot } from '../lib/root.mjs';
 import { AGENT_ID_RE } from '../lib/spec.mjs';
-import { findRoot, planTick } from '../lib/tick.mjs';
+import { planTick } from '../lib/tick.mjs';
 
-const USAGE = 'proma tick [--force] [--dry-run] [--force-eol] [--agent <harness/model>]';
+const USAGE = buildHelp({
+  synopsis: 'proma tick [--force] [--dry-run] [--force-eol] [--agent <harness/model>] [--root <dir>]',
+  description: 'Run the mechanical daily tick (PROTOCOL section 9): archive finished records, flag stale inbox\nitems and tasks, self-heal STATE.md, re-render the views and bump last_tick.\nWrites files, never runs git.',
+  options: [
+    ['--force', 'run even if last_tick is today'],
+    ['--dry-run', 'print the summary and the files that would change; write nothing'],
+    ['--force-eol', 'allow rewriting files whose line endings are mixed (refused by default)'],
+    ['--agent <id>', 'agent id for the LOG lines and last_agent (default: env PROMA_AGENT, else proma-cli/<version>)'],
+    ROOT_OPTION,
+  ],
+  attention: 'no ProMa project here, or the tick was refused (corrupt STATE.md, protocol skew, mixed line endings)',
+  example: 'proma tick --dry-run',
+});
+const SPEC = { flags: ['--force', '--dry-run', '--force-eol'], values: ['--agent', '--root'] };
 
 /** The agent the user named (PROMA_AGENT), else undefined: tick then keeps `last_agent`. */
 const envAgent = (env) => (env.PROMA_AGENT && AGENT_ID_RE.test(env.PROMA_AGENT) ? env.PROMA_AGENT : undefined);
@@ -23,50 +37,35 @@ function logAgent() {
   }
 }
 
-function parseArgs(args, env) {
-  const opts = { force: false, dryRun: false, forceEol: false, agent: envAgent(env), bad: null };
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === '--force') opts.force = true;
-    else if (a === '--dry-run') opts.dryRun = true;
-    else if (a === '--force-eol') opts.forceEol = true;
-    else if (a === '--agent') {
-      opts.agent = args[i + 1] ?? '';
-      i += 1;
-    } else opts.bad = `unknown argument: ${a}`;
+function execute(root, parsed, agent, io) {
+  const force = parsed.flags.has('--force');
+  const plan = planTick(loadProject(root), today(io.env), { force, agent, logAgent: logAgent() });
+  plan.warnings.forEach((w) => io.stderr(`warning: ${w}\n`));
+  if (!plan.due && !force) {
+    io.stdout(`${plan.summary}\n`);
+    return EXIT.OK;
   }
-  if (!opts.bad && opts.agent !== undefined && !AGENT_ID_RE.test(opts.agent)) opts.bad = `bad agent id: ${opts.agent}`;
-  return opts;
+  if (parsed.flags.has('--dry-run')) {
+    io.stdout(`${plan.summary}\ndry run, would write:\n${plan.changes.map((c) => `  ${c.path}`).join('\n')}\n`);
+    return EXIT.OK;
+  }
+  const result = writeAll(root, plan.changes, { forceEol: parsed.flags.has('--force-eol') });
+  io.stdout(`${plan.summary}\nwrote ${result.written.length} files (nothing committed; review with git diff)\n`);
+  return EXIT.OK;
 }
 
 async function run(args, io) {
-  const opts = parseArgs(args, io.env);
-  if (opts.bad) {
-    io.stderr(`proma tick: ${opts.bad}\nusage: ${USAGE}\n`);
-    return 2;
-  }
-  const root = findRoot(io.cwd);
-  if (!root) {
-    io.stderr('proma tick: no proma/ directory found (run proma init)\n');
-    return 2;
-  }
+  const cli = parseOrUsage(io, 'tick', USAGE, args, SPEC);
+  if (cli.exit !== undefined) return cli.exit;
+  const { parsed } = cli;
+  const agent = parsed.values['--agent'] ?? envAgent(io.env);
+  if (agent !== undefined && !AGENT_ID_RE.test(agent)) return usageError(io, 'tick', `bad agent id: ${agent}`, USAGE);
+  const root = resolveRoot({ root: parsed.values['--root'], cwd: io.cwd });
+  if (!hasProma(root)) return noProject(io, 'tick', root);
   try {
-    const plan = planTick(loadProject(root), today(io.env), { force: opts.force, agent: opts.agent, logAgent: logAgent() });
-    if (!plan.due && !opts.force) {
-      io.stdout(`${plan.summary}\n`);
-      return 0;
-    }
-    if (opts.dryRun) {
-      io.stdout(`${plan.summary}\ndry run, would write:\n${plan.changes.map((c) => `  ${c.path}`).join('\n')}\n`);
-      return 0;
-    }
-    const result = writeAll(root, plan.changes, { forceEol: opts.forceEol });
-    io.stdout(`${plan.summary}\nwrote ${result.written.length} files (nothing committed; review with git diff)\n`);
-    return 0;
+    return execute(root, parsed, agent, io);
   } catch (err) {
-    if (!(err instanceof PromaError)) throw err;
-    io.stderr(`proma tick: ${err.message}\n`);
-    return 1;
+    return failWith(io, 'tick', err);
   }
 }
 

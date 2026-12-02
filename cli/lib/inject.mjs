@@ -261,3 +261,6 @@ export function importChanges(path, file, create) {
   if (plan.content === null) return { ...NO_CHANGES, warnings: plan.warnings.map((w) => `${path}: ${w}`) };
   return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`), added: plan.added ? [`import:${path}`] : [] };
 }
+
+/** The vendored copy of the protocol: LF text, as written to proma/PROTOCOL.md. */
+export const vendoredProtocol = () => ({ path: PATHS.protocol, content: normalizeEol(readFileSync(join(SPEC_DIR, 'PROTOCOL.md'), 'utf8')) });

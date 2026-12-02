@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fixture, tempCopy, tempDir } from './_helpers.mjs';
-import command, { parseArgs } from '../../cli/commands/check.mjs';
+import { main } from '../../cli/proma.mjs';
+import command from '../../cli/commands/check.mjs';
 
 function capture(cwd, env = {}) {
   const out = [];
@@ -120,29 +121,30 @@ test('usage errors exit 2', async () => {
   }
 });
 
-test('missing project, bad --root and bad --prev exit 2', async () => {
+test('no project (here, above or at --root) exits 1; a bad --prev is a usage error', async () => {
   const empty = tempDir();
   try {
     const none = await runCheck([], empty.dir);
-    assert.equal(none.code, 2);
-    assert.match(none.err, /no project root/);
-    assert.equal((await runCheck(['--root', join(empty.dir, 'absent')], empty.dir)).code, 2);
+    assert.equal(none.code, 1);
+    assert.match(none.err, /no ProMa project found/);
+    assert.equal((await runCheck(['--root', join(empty.dir, 'absent')], empty.dir)).code, 1);
     mkdirSync(join(empty.dir, 'sub'));
     const noProma = await runCheck(['--root', join(empty.dir, 'sub')], empty.dir);
-    assert.equal(noProma.code, 2);
-    assert.match(noProma.err, /not a ProMa project/);
+    assert.equal(noProma.code, 1);
+    assert.match(noProma.err, /no proma\/ directory/);
   } finally {
     empty.cleanup();
   }
   const prev = await runCheck(['--prev', 'does-not-exist'], fixture('v2-valid'));
   assert.equal(prev.code, 2);
+  assert.match(prev.err, /--prev is not a directory/);
 });
 
-test('--help prints usage and exits 0', async () => {
-  const r = await runCheck(['--help'], fixture('v2-valid'));
-  assert.equal(r.code, 0);
-  assert.match(r.out, /Usage: proma check/);
-  assert.equal((await runCheck(['-h'], fixture('v2-valid'))).code, 0);
+test('--help (answered by the dispatcher) prints the full help and exits 0', async () => {
+  const c = capture(fixture('v2-valid'));
+  assert.equal(await main(['check', '--help'], c.io), 0);
+  assert.match(c.out(), /^Usage: proma check/);
+  assert.equal(await main(['check', '-h'], capture(fixture('v2-valid')).io), 0);
 });
 
 test('malformed input never crashes: junk bytes, a directory in place of a file', async () => {
@@ -165,10 +167,4 @@ test('an internal fault exits 2 instead of throwing', async () => {
   const code = await command.run([], { stdout: () => {}, stderr: (s) => err.push(s) });
   assert.equal(code, 2);
   assert.match(err.join(''), /internal error/);
-});
-
-test('parseArgs', () => {
-  assert.deepEqual(parseArgs(['--strict', '--json']).options, { strict: true, json: true, help: false, prev: null, root: null, branch: null });
-  assert.equal(parseArgs(['--prev', 'a', '--root', 'b', '--branch', 'c']).options.branch, 'c');
-  assert.match(parseArgs(['--x']).error, /unknown argument/);
 });

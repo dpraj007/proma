@@ -313,13 +313,13 @@ test('--pre-commit installs a hook only when none exists, otherwise prints the s
     writeTree(b.dir, { '.git/hooks/pre-commit': '#!/bin/sh\necho mine\n' });
     const r = await run(['--pre-commit'], b.dir);
     assert.equal(read(b.dir, '.git/hooks/pre-commit'), '#!/bin/sh\necho mine\n');
-    assert.match(r.out, /proma check/);
+    assert.match(r.err, /proma check/);
   } finally { b.cleanup(); }
   const c = tempDir();
   try {
     const r = await run(['--pre-commit'], c.dir);
     assert.equal(existsSync(join(c.dir, '.git')), false);
-    assert.match(r.out, /proma check/);
+    assert.match(r.err, /proma check/);
   } finally { c.cleanup(); }
 });
 

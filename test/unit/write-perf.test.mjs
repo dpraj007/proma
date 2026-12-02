@@ -6,8 +6,9 @@ import { findBlock, removeBlock, removeLine, hasImportLine } from '../../cli/lib
 import { appendRecord, parseRecords } from '../../cli/lib/records.mjs';
 import { lossyReasons } from '../../cli/lib/json-scan.mjs';
 import { cleanLine } from '../../cli/lib/text.mjs';
+import { budget } from './_perf.mjs';
 
-const BUDGET_MS = 1000;
+const BUDGET_MS = budget(1000);
 function timed(label, fn) {
   const start = performance.now();
   const value = fn();

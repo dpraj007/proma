@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './_helpers.mjs';
+import { budget } from './_perf.mjs';
 import { loadProject } from '../../cli/lib/project.mjs';
 import { checkProject } from '../../cli/lib/check/index.mjs';
 import { RULE_NAMES } from '../../cli/lib/spec.mjs';
@@ -76,7 +77,7 @@ for (const name of ['v1-clean', 'v1-drifty']) {
     const started = process.hrtime.bigint();
     const result = checkProject(model, { onDefaultBranch: true });
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    assert.ok(ms < 1000, `took ${ms} ms`);
+    assert.ok(ms < budget(1000), `took ${ms} ms`);
     assert.ok(result.findings.length >= 10, `only ${result.findings.length} findings`);
     assert.equal(result.findings.some((f) => f.rule === 'internal-error'), false);
     for (const f of result.findings) {

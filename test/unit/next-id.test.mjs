@@ -24,7 +24,7 @@ test('a bad or missing prefix exits 2 with usage on stderr', async () => {
     const { io, out, err } = makeIo(fixture('v2-valid'));
     assert.equal(await nextIdCmd.run(args, io), 2);
     assert.equal(out.join(''), '');
-    assert.match(err.join(''), /usage: proma next-id/);
+    assert.match(err.join(''), /Usage: proma next-id/);
   }
 });
 
@@ -45,13 +45,14 @@ test('--provisional derives the slug from the branch', { skip: !gitAvailable() }
   cleanup();
 });
 
-test('--provisional EPIC is rejected (exit 2); no project is exit 2', async () => {
+test('--provisional EPIC is rejected (exit 2); no project is exit 1', async () => {
   const { io, err } = makeIo(fixture('v2-valid'));
   assert.equal(await nextIdCmd.run(['EPIC', '--provisional'], io), 2);
   assert.match(err.join(''), /no provisional IDs/);
   const none = tempDir();
   const b = makeIo(none.dir);
-  assert.equal(await nextIdCmd.run(['TASK'], b.io), 2);
+  assert.equal(await nextIdCmd.run(['TASK'], b.io), 1);
+  assert.match(b.err.join(''), /no ProMa project found/);
   none.cleanup();
 });
 

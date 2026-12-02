@@ -5,6 +5,7 @@ import { readFileSync, existsSync, readdirSync, statSync, unlinkSync } from 'nod
 import { join } from 'node:path';
 import init from '../../cli/commands/init.mjs';
 import upgrade from '../../cli/commands/upgrade.mjs';
+import { main } from '../../cli/proma.mjs';
 import { planUpgrade } from '../../cli/lib/upgrade.mjs';
 import { shippedBlock } from '../../cli/lib/inject.mjs';
 import { tempDir, tempCopy, writeTree, fixture, PROTOCOL_PATH } from './_helpers.mjs';
@@ -184,7 +185,9 @@ test('an older MINOR in STATE is bumped to the tool version, other bytes untouch
 test('upgrade accepts --help and rejects unknown flags', async () => {
   const { dir, cleanup } = tempDir();
   try {
-    assert.equal((await call(upgrade, ['--help'], dir)).code, 0);
+    let out = '';
+    assert.equal(await main(['upgrade', '--help'], { cwd: dir, env: {}, stdout: (s) => { out += s; }, stderr: () => {} }), 0);
+    assert.match(out, /^Usage: proma upgrade/);
     assert.equal((await call(upgrade, ['--wat'], dir)).code, 2);
   } finally { cleanup(); }
 });
