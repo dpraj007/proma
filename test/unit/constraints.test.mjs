@@ -37,7 +37,7 @@ test('every cli file is at most 400 lines', () => {
 
 test('every top-level function is at most 50 lines', () => {
   for (const f of files) {
-    const lines = readFileSync(f, 'utf8').split('\n');
+    const lines = readFileSync(f, 'utf8').split(/\r?\n/); // tolerate a CRLF checkout (core.autocrlf on Windows)
     lines.forEach((line, i) => {
       if (!/^(export )?(async )?function \w+|^(export )?const \w+ = (async )?\(.*\) => \{$/.test(line)) return;
       const end = lines.findIndex((l, j) => j > i && /^\};?$/.test(l));

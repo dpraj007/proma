@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import { PATHS } from '../spec.mjs';
 import { PromaError } from '../errors.mjs';
 import { today as clockToday } from '../clock.mjs';
-import { vendoredProtocol } from '../init.mjs';
+import { vendoredProtocol } from '../inject.mjs';
 import { readSources } from './sources.mjs';
 import { detectVersion } from './detect.mjs';
 import { mapState, sortLog } from './state.mjs';

@@ -1,25 +1,27 @@
 // proma migrate [--dry-run | --write] [--root <dir>] [--agent <id>]
 // Upgrade a protocol 1.x proma/ directory to 2.0 (PROTOCOL Appendix B).
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs, projectRoot } from '../lib/args.mjs';
 import { resolveAgent } from '../lib/init.mjs';
+import { ROOT_OPTION, buildHelp, failWith, noProject, parseOrUsage, usageError } from '../lib/cli-util.mjs';
+import { hasProma, resolveRoot } from '../lib/root.mjs';
 import { today as clockToday } from '../lib/clock.mjs';
 import { writeAll } from '../lib/fsx.mjs';
-import { PromaError } from '../lib/errors.mjs';
 import { planMigration, REPORT_PATH } from '../lib/migrate/index.mjs';
 import { applyMigration } from '../lib/migrate/apply.mjs';
 
-const USAGE = `Usage: proma migrate [--dry-run | --write] [--root <dir>] [--agent <id>]
+const SPEC = { flags: ['--dry-run', '--write'], values: ['--root', '--agent'] };
 
-Upgrade a protocol 1.x proma/ directory to protocol 2.0.
-  --dry-run     (default) write only proma/MIGRATION-REPORT.md and print a summary
-  --write       back up proma/ to proma/.v1-backup-<date>/, apply every change, vendor
-                PROTOCOL.md, move the CLAUDE.md block to AGENTS.md, re-render the views
-                and run check. Never commits.
-  --root <dir>  project root (default: current directory)
-  --agent <id>  agent id for the LOG summary line (default: $PROMA_AGENT, else "unknown")
-`;
+const USAGE = buildHelp({
+  synopsis: 'proma migrate [--dry-run | --write] [--root <dir>] [--agent <id>]',
+  description: 'Upgrade a protocol 1.x proma/ directory to protocol 2.0 (PROTOCOL Appendix B). Nothing is lost:\nvalues that do not map go to `note:` fields or under `## Unmigrated`. Never runs git or commits.',
+  options: [
+    ['--dry-run', '(default) write only proma/MIGRATION-REPORT.md and print a summary'],
+    ['--write', 'back up proma/ to proma/.v1-backup-<date>/, apply every change, vendor PROTOCOL.md, move the CLAUDE.md block to AGENTS.md, re-render the views and run check'],
+    ['--agent <id>', 'agent id for the LOG summary line (default: env PROMA_AGENT, else "unknown")'],
+    ROOT_OPTION,
+  ],
+  attention: 'no proma/ here, the project is not recognisable or is newer than this tool, the backup failed, or check reports errors after --write',
+  example: 'proma migrate --dry-run',
+});
 
 const summary = (plan) => {
   const r = plan.report;
@@ -50,19 +52,15 @@ function write(root, plan, io, today) {
 }
 
 async function run(args, io) {
-  const parsed = parseArgs(args, { flags: ['--dry-run', '--write'], values: ['--root', '--agent'] });
-  if (!parsed.ok || parsed.positionals.length > 0) {
-    io.stderr(`proma migrate: ${parsed.ok ? `unexpected argument ${parsed.positionals[0]}` : parsed.error}\n${USAGE}`);
-    return 2;
-  }
+  const { parsed, exit } = parseOrUsage(io, 'migrate', USAGE, args, SPEC);
+  if (exit !== undefined) return exit;
   if (parsed.flags.has('--dry-run') && parsed.flags.has('--write')) {
-    io.stderr(`proma migrate: --dry-run and --write are mutually exclusive\n${USAGE}`);
-    return 2;
+    return usageError(io, 'migrate', '--dry-run and --write are mutually exclusive', USAGE);
   }
-  const root = projectRoot(parsed, io);
+  const root = resolveRoot({ root: parsed.values['--root'], cwd: io.cwd ?? process.cwd() });
+  if (!hasProma(root)) return noProject(io, 'migrate', root);
   const env = io.env ?? {};
   try {
-    if (!existsSync(join(root, 'proma'))) throw new PromaError('E_MIGRATE', `no proma/ directory under ${root}; nothing to migrate`);
     const today = clockToday(env);
     const agent = resolveAgent(parsed.values['--agent'], env);
     const mode = parsed.flags.has('--write') ? 'write' : 'dry-run';
@@ -73,9 +71,7 @@ async function run(args, io) {
     }
     return mode === 'write' ? write(root, plan, io, today) : dryRun(root, plan, io);
   } catch (err) {
-    if (!(err instanceof PromaError)) throw err;
-    io.stderr(`proma migrate: ${err.message}\n`);
-    return err.code === 'E_ARGS' ? 2 : 1;
+    return failWith(io, 'migrate', err);
   }
 }
 

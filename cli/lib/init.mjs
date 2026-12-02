@@ -30,7 +30,7 @@ const lf = (path) => normalizeEol(readFileSync(path, 'utf8'));
 const oneLine = (s) => String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Validate the agent id from `--agent`, else PROMA_AGENT, else `unknown` (PROTOCOL §15). */
-function resolveAgent(flag, env) {
+export function resolveAgent(flag, env) {
   const raw = oneLine(flag ?? env.PROMA_AGENT ?? AGENT_UNKNOWN);
   if (raw === AGENT_UNKNOWN || AGENT_ID_RE.test(raw)) return raw;
   throw new PromaError('E_ARGS', `invalid agent id "${raw}": expected <harness>/<model> (e.g. claude-code/opus-5.5) or "unknown"`);
