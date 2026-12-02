@@ -22,6 +22,8 @@ import { newText, serializeText } from './text.mjs';
 const SPEC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'spec');
 const DEFAULT_AGENT = 'proma-cli/unknown';
 const RECORD_FILES = [['roadmap', PATHS.roadmap, 'epic'], ['backlog', PATHS.backlog, 'task'], ['inbox', PATHS.inbox, 'in']];
+/** Files the tick cannot work without: if one exists but cannot be read, the tick stops. */
+const NEEDED = [PATHS.state, PATHS.roadmap, PATHS.backlog, PATHS.inbox, PATHS.log];
 const ev = (subject, event, text) => ({ subject, event, text });
 const names = (records) => records.map((r) => r.id);
 const splitList = (value) => (value ?? 'none').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
@@ -34,6 +36,14 @@ export function findRoot(start) {
     if (isProject(dir)) return dir;
     if (dir === parse(dir).root) return null;
   }
+}
+
+/** A needed file that exists but cannot be read must stop the tick: recreating it would overwrite it. */
+function refuseUnreadable(model) {
+  const bad = model.unreadable.filter((u) => NEEDED.includes(u.path));
+  if (bad.length === 0) return;
+  const list = bad.map((u) => `${u.path} (${u.message})`).join('; ');
+  throw new PromaError('E_UNREADABLE', `cannot read ${list}. Fix or remove it first; nothing was changed.`);
 }
 
 /** True when `last_tick` is missing, invalid or before `today` (§9). */
@@ -77,11 +87,12 @@ function templateFor(path, specDir, fill) {
   return filled;
 }
 
-function bootstrap(model, today, agent, specDir) {
+function bootstrap(model, today, { agent, setAgent }, specDir) {
   const project = model.state?.frontmatter.values.project ?? basename(model.root);
   const fill = (t) => t.replaceAll('{{PROJECT_NAME}}', project).replaceAll('{{PROJECT_DESC}}', 'none')
     .replaceAll('{{DATE}}', today).replaceAll('{{AGENT}}', agent);
-  const missing = model.missing.filter((m) => m.role === 'core' && m.path !== PATHS.agents).map((m) => m.path);
+  const unreadable = new Map(model.unreadable.map((u) => [u.path, u.message]));
+  const missing = model.missing.filter((m) => m.role === 'core' && m.path !== PATHS.agents && !unreadable.has(m.path)).map((m) => m.path);
   const made = new Map(missing.map((p) => [p, templateFor(p, specDir, fill)]).filter(([, t]) => t !== null));
   const text = (path) => (model.files.get(path)?.text ?? made.get(path) ?? '');
   const docOf = (path) => (model.files.has(path) || made.has(path) ? parseRecords(text(path)) : emptyDoc());
@@ -91,7 +102,8 @@ function bootstrap(model, today, agent, specDir) {
   const stateText = model.files.has(PATHS.state) ? text(PATHS.state)
     : setHandoff(text(PATHS.state), { next: 'run proma check and review the recreated files' });
   const archive = new Map(model.archive.map((a) => [a.file, a.doc]));
-  return { model, today, agent, docs, archive, extra, stateText, logText: text(PATHS.log), events, flags: [], notes: [], moved: [] };
+  const notes = [...unreadable].filter(([path]) => !NEEDED.includes(path)).map(([path, why]) => `${path} is unreadable (${why}); left alone, not recreated`);
+  return { model, today, agent, setAgent, unreadable, docs, archive, extra, stateText, logText: text(PATHS.log), events, flags: [], notes, moved: [] };
 }
 
 // ---- steps 1-3: answers, clean references, resolve --------------------------
@@ -267,7 +279,9 @@ function finish(ctx) {
   const base = parseFrontmatter(ctx.stateText).values;
   const ticks = Number.parseInt(base.tick_count, 10);
   const stateText = updateFrontmatter(setFlags(ctx.stateText, ctx.flags), {
-    last_tick: ctx.today, tick_count: Number.isInteger(ticks) && ticks >= 0 ? ticks + 1 : 1, last_agent: ctx.agent,
+    last_tick: ctx.today,
+    tick_count: Number.isInteger(ticks) && ticks >= 0 ? ticks + 1 : 1,
+    ...(ctx.setAgent ? { last_agent: ctx.agent } : {}),
   });
   const tick = ev('-', 'tick', `archived ${counts.archived}, flagged ${counts.flagged}, healed ${counts.healed}`);
   const entries = [...ctx.events, tick].map((e) => ({ date: ctx.today, agent: ctx.agent, ...e }));
@@ -288,6 +302,7 @@ function collectChanges(ctx, views) {
     ...ctx.extra,
   ];
   return texts.flatMap(([path, text]) => {
+    if (ctx.unreadable.has(path)) return [];
     const old = files.get(path);
     if (old ? old.text === text : text === '') return [];
     return [{ path, content: serializeText(old ? { ...old, text } : newText(text)) }];
@@ -316,16 +331,20 @@ function summarize(ctx) {
  * `due` is false, and nothing changes, when last_tick is today or later unless `force`.
  * @param {object} model loadProject() result
  * @param {string} today YYYY-MM-DD
- * @param {{ force?: boolean, agent?: string, specDir?: string }} [opts]
+ * @param {{ force?: boolean, agent?: string, logAgent?: string, specDir?: string }} [opts]
+ *   `agent` (from --agent or PROMA_AGENT) is written to `last_agent` and the LOG lines; without it
+ *   `last_agent` is kept and LOG lines use `logAgent`.
  */
-export function planTick(model, today, { force = false, agent = DEFAULT_AGENT, specDir = SPEC_DIR } = {}) {
+export function planTick(model, today, { force = false, agent, logAgent = DEFAULT_AGENT, specDir = SPEC_DIR } = {}) {
   const due = isDue(model, today);
   if (!due && !force) {
     const last = model.state?.frontmatter.values.last_tick;
     return { due: false, changes: [], summary: `tick not due (last_tick ${last}, today ${today})`, counts: null };
   }
   assertWritable(model);
+  refuseUnreadable(model);
   const steps = [applyAnswers, cleanReferences, resolveAnswered, archiveTerminal, flagInbox, flagTasks, healBlocked, healState, reportDuplicates, finish];
-  const ctx = steps.reduce((c, step) => step(c), bootstrap(model, today, agent, specDir));
+  const who = { agent: agent ?? logAgent, setAgent: agent !== undefined };
+  const ctx = steps.reduce((c, step) => step(c), bootstrap(model, today, who, specDir));
   return { due, changes: collectChanges(ctx, renderFinal(ctx)), summary: summarize(ctx), counts: ctx.counts };
 }

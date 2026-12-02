@@ -1,7 +1,7 @@
 // Write-safety regressions for tick: malformed terminal records, unreadable files, agent ids, output hygiene.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import tick from '../../cli/commands/tick.mjs';
 import { planTick } from '../../cli/lib/tick.mjs';
@@ -37,5 +37,75 @@ test('planTick names the malformed record in notes only once and does not throw'
     write(dir, 'proma/BACKLOG.md', read(dir, 'proma/BACKLOG.md').replace('- opened: 2026-11-19\n', '- opened: 2026-11-19\n- nonsense line\n'));
     const plan = planTick(loadProject(dir), '2026-12-09', { agent: 'test/agent' });
     assert.equal(plan.summary.split('TASK-003 is terminal but malformed').length, 2);
+  } finally { cleanup(); }
+});
+
+const snapshot = (dir) => readdirSync(dir, { recursive: true }).map(String).sort().map((p) => {
+  try {
+    return `${p}=${readFileSync(join(dir, p), 'utf8')}`;
+  } catch {
+    return `${p}/`;
+  }
+});
+
+test('an unreadable core file is reported and never recreated over (finding 9)', async () => {
+  for (const rel of ['proma/BACKLOG.md', 'proma/LOG.md', 'proma/INBOX.md', 'proma/ROADMAP.md', 'proma/STATE.md']) {
+    const { dir, cleanup } = tempCopy(fixture('v2-valid'));
+    try {
+      rmSync(join(dir, rel));
+      mkdirSync(join(dir, rel)); // exists but cannot be read as a file
+      const before = snapshot(dir);
+      const run = io(dir);
+      assert.equal(await tick.run([], run.io), 1, rel);
+      assert.match(run.err.join(''), new RegExp(rel.replace('.', '\.')));
+      assert.match(run.err.join(''), /cannot read/);
+      assert.deepEqual(snapshot(dir), before, `nothing written when ${rel} is unreadable`);
+    } finally { cleanup(); }
+  }
+});
+
+test('an unreadable derived view is skipped with a note, the rest of the tick runs', async () => {
+  const { dir, cleanup } = tempCopy(fixture('v2-valid'));
+  try {
+    rmSync(join(dir, 'proma/TODO.md'));
+    mkdirSync(join(dir, 'proma/TODO.md'));
+    const run = io(dir);
+    assert.equal(await tick.run([], run.io), 0, run.err.join(''));
+    assert.match(run.out.join(''), /warning: proma\/TODO\.md is unreadable/);
+    assert.match(read(dir, 'proma/STATE.md'), /last_tick: 2026-12-09/);
+    assert.match(read(dir, 'proma/PROGRESS.md'), /As of 2026-12-09/);
+  } finally { cleanup(); }
+});
+
+test('without --agent or PROMA_AGENT tick keeps the human last_agent but logs as proma-cli/<ver>', async () => {
+  const { dir, cleanup } = tempCopy(fixture('v2-valid'));
+  try {
+    const run = io(dir);
+    assert.equal(await tick.run([], run.io), 0, run.err.join(''));
+    assert.match(read(dir, 'proma/STATE.md'), /last_agent: codex\/gpt-5\.5\n/);
+    const log = read(dir, 'proma/LOG.md');
+    assert.match(log, /\[proma-cli\/[^\]]+\] - tick — /);
+  } finally { cleanup(); }
+});
+
+test('--agent and PROMA_AGENT still set last_agent and the LOG agent', async () => {
+  for (const [args, env] of [[['--agent', 'claude-code/opus-5.5'], {}], [[], { PROMA_AGENT: 'claude-code/opus-5.5' }]]) {
+    const { dir, cleanup } = tempCopy(fixture('v2-valid'));
+    try {
+      const run = io(dir, env);
+      assert.equal(await tick.run(args, run.io), 0, run.err.join(''));
+      assert.match(read(dir, 'proma/STATE.md'), /last_agent: claude-code\/opus-5\.5\n/);
+      assert.match(read(dir, 'proma/LOG.md'), /\[claude-code\/opus-5\.5\] - tick — /);
+    } finally { cleanup(); }
+  }
+});
+
+test('planTick with no agent keeps last_agent and uses the default LOG agent', () => {
+  const { dir, cleanup } = tempCopy(fixture('v2-valid'));
+  try {
+    const plan = planTick(loadProject(dir), '2026-12-09', {});
+    const state = plan.changes.find((c) => c.path === 'proma/STATE.md').content;
+    assert.match(state, /last_agent: codex\/gpt-5\.5/);
+    assert.match(plan.changes.find((c) => c.path === 'proma/LOG.md').content, /\[proma-cli\/unknown\] - tick/);
   } finally { cleanup(); }
 });

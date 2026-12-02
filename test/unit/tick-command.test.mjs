@@ -33,7 +33,8 @@ test('tick writes the changes and prints the summary', async () => {
   assert.equal(await tick.run([], io), 0);
   assert.match(out.join(''), /Tick 2026-12-09: archived 4, flagged 4, healed 0/);
   assert.match(readFileSync(join(dir, 'proma/STATE.md'), 'utf8'), /last_tick: 2026-12-09/);
-  assert.match(readFileSync(join(dir, 'proma/STATE.md'), 'utf8'), /last_agent: proma-cli\//);
+  assert.match(readFileSync(join(dir, 'proma/STATE.md'), 'utf8'), /last_agent: codex\/gpt-5\.5/, 'no --agent: the human last_agent is kept');
+  assert.match(readFileSync(join(dir, 'proma/LOG.md'), 'utf8'), /\[proma-cli\/[^\]]+\] - tick/);
   assert.ok(existsSync(join(dir, 'proma/archive/2026-12.md')));
   cleanup();
 });
