@@ -18,8 +18,6 @@ export const SPEC_DIR = join(HERE, '..', '..', 'spec');
 const KNOWN_PATH = join(HERE, 'known-blocks.json');
 
 export const IMPORT_LINE = '@AGENTS.md';
-const START_RE = /^<!-- PROMA:START(?: v(\d+))? -->[ \t]*$/m;
-const END_RE = /^<!-- PROMA:END -->[ \t]*$/m;
 const H1_RE = /^# \S/;
 
 /** The shipped instruction block as LF text without a trailing newline. */
@@ -38,19 +36,53 @@ export function knownHashes() {
   return new Set(data.blocks.map((b) => b.sha256));
 }
 
+const START_PREFIX = '<!-- PROMA:START';
+const START_SUFFIX = ' -->';
+
+/** A line without its trailing spaces and tabs (a reverse scan, no regex). */
+function trimBlanks(line) {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end -= 1;
+  return end === line.length ? line : line.slice(0, end);
+}
+
+/** The version digits of a START sentinel line, null for the v1 sentinel, undefined when it is no sentinel. */
+function startVersion(line) {
+  const t = trimBlanks(line);
+  if (!t.startsWith(START_PREFIX) || !t.endsWith(START_SUFFIX) || t.length < START_PREFIX.length + START_SUFFIX.length) return undefined;
+  const middle = t.slice(START_PREFIX.length, t.length - START_SUFFIX.length);
+  if (middle === '') return null;
+  const digits = middle.slice(2);
+  if (!middle.startsWith(' v') || digits === '') return undefined;
+  for (let i = 0; i < digits.length; i += 1) if (digits[i] < '0' || digits[i] > '9') return undefined;
+  return digits;
+}
+
 /**
  * Locate the first PROMA block (v1 `<!-- PROMA:START -->` or `v2`) in LF text.
  * Returns null, or { start, end, version, unterminated }: offsets into `text`
  * (`end` is exclusive, after the END sentinel, or -1 when unterminated);
  * `version` is the digits after `v`, or null for the v1 sentinel.
+ * Scans line by line (linear on any input).
  */
 export function findBlock(text) {
-  const m = START_RE.exec(text);
-  if (!m) return null;
-  const version = m[1] ?? null;
-  const tail = END_RE.exec(text.slice(m.index));
-  if (!tail) return { start: m.index, end: -1, version, unterminated: true };
-  return { start: m.index, end: m.index + tail.index + BLOCK.end.length, version, unterminated: false };
+  let at = 0;
+  let start = -1;
+  let version = null;
+  while (at <= text.length) {
+    const stop = text.indexOf('\n', at);
+    const lineEnd = stop < 0 ? text.length : stop;
+    const line = text.slice(at, lineEnd);
+    if (start < 0) {
+      const v = startVersion(line);
+      if (v !== undefined) { start = at; version = v; }
+    } else if (trimBlanks(line) === BLOCK.end) {
+      return { start, end: at + BLOCK.end.length, version, unterminated: false };
+    }
+    if (stop < 0) break;
+    at = stop + 1;
+  }
+  return start < 0 ? null : { start, end: -1, version, unterminated: true };
 }
 
 const splice = (text, found, replacement) => text.slice(0, found.start) + replacement + text.slice(found.end);

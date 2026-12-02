@@ -29,6 +29,21 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const underProma = (path) => path.startsWith(`${PATHS.dir}/`);
 
 /**
+ * True when `line` closes a fence of `len` x `ch`: up to 3 spaces, a run of at least `len` of `ch`,
+ * then only blanks. A plain scan (no RegExp built per line); a line that cannot hold the run is rejected in O(1).
+ */
+function closesFence(line, ch, len) {
+  let at = 0;
+  while (at < 3 && line[at] === ' ') at += 1;
+  if (line.length - at < len || line[at + len - 1] !== ch) return false;
+  while (line[at] === ch) at += 1;
+  for (; at < line.length; at += 1) {
+    if (line[at] !== ' ' && line[at] !== '\t') return false;
+  }
+  return true;
+}
+
+/**
  * Per line: true inside a fenced code block (``` or ~~~) and on its fence lines. Same fence rules
  * as the record parser (§2): an unclosed fence runs to the end of the text.
  * @param {string[]} lines
@@ -38,7 +53,7 @@ export function fencedMask(lines) {
   let fence = null;
   return lines.map((line) => {
     if (fence) {
-      if (new RegExp(`^ {0,3}${fence.ch}{${fence.len},}[ \\t]*$`).test(line)) fence = null;
+      if (closesFence(line, fence.ch, fence.len)) fence = null;
       return true;
     }
     const open = FENCE_OPEN_RE.exec(line);

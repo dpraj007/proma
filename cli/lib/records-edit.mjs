@@ -8,6 +8,13 @@ import { parseRecords } from './records-parse.mjs';
 
 const fromLines = (lines) => parseRecords(lines.join('\n'));
 
+/** Drop trailing newlines with a reverse index scan (a /\n+$/ regex is quadratic on a long run). */
+function trimTrailingNewlines(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '\n') end -= 1;
+  return text.slice(0, end);
+}
+
 /**
  * Resolve an id string or a record object to a record of `doc`.
  * Throws E_NO_RECORD (absent) or E_DUPLICATE_ID (several records share the id;
@@ -73,7 +80,7 @@ export function removeField(doc, ref, key) {
  * or E_DUPLICATE_ID (the id already exists in `doc`).
  */
 export function appendRecord(doc, recordText) {
-  const rec = recordText.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+  const rec = trimTrailingNewlines(recordText.replace(/\r\n/g, '\n')).split('\n');
   const parsed = parseRecords(rec.join('\n'));
   if (parsed.records.length !== 1 || parsed.errors.length > 0 || parsed.records[0].line !== 1) {
     throw new PromaError('E_BAD_RECORD', 'appendRecord needs exactly one well-formed record starting with its heading', {
