@@ -124,7 +124,7 @@ function hookChanges(root, opts) {
  */
 export function planInit(root, opts) {
   if (!opts.force && existsSync(toDisk(root, PATHS.state))) {
-    return { error: `${PATHS.state} already exists, so this project is already set up. Run \`proma upgrade\` to refresh it, or \`proma migrate\` if it is a v1 project (or pass --force to re-scaffold with .bak copies).` };
+    return { error: `${PATHS.state} already exists, so this project is already set up. Run \`proma upgrade\` to refresh it, or \`proma migrate\` if it is a v1 project (or pass --force to re-scaffold; replaced files are saved in proma/.backup/).` };
   }
   if (opts.force) assertWritable(loadProject(root));
   const vars = { PROJECT_NAME: opts.name, PROJECT_DESC: opts.desc, DATE: opts.date, AGENT: opts.agent };
