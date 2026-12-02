@@ -14,6 +14,17 @@ export function missingFiles({ model }) {
     ));
 }
 
+/**
+ * missing-file for every file or directory the loader refused or could not read that
+ * `missingFiles` does not already cover (ADRs, archive, extension files, views): too
+ * large, not a regular file, or a directory with more than 500 files.
+ */
+export function unreadableFiles({ model }) {
+  const core = new Set(model.missing.filter((m) => m.role === 'core').map((m) => m.path));
+  return model.unreadable.filter((u) => !core.has(u.path))
+    .map((u) => finding('missing-file', u.path, 0, `cannot read ${baseName(u.path)}: ${u.message}`));
+}
+
 /** Registered extension files that do not exist (§18). */
 export function missingRegistered({ model }) {
   return model.extensions.entries

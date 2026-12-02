@@ -1,7 +1,7 @@
 // proma check: run every rule group over a loaded project model.
 import { buildContext } from './context.mjs';
 import { internalFinding, sortFindings, strictify, tally } from './finding.mjs';
-import { missingFiles, missingRegistered, archiveNames, adrFiles } from './files.mjs';
+import { missingFiles, unreadableFiles, missingRegistered, archiveNames, adrFiles } from './files.mjs';
 import { parserErrors, sectionHeadings, placement, extensionIds, unregisteredPrefixes, registry } from './structure.mjs';
 import { badIds, provisionalIds, duplicateIds } from './ids.mjs';
 import { recordRules } from './records.mjs';
@@ -12,7 +12,7 @@ import { secrets } from './secrets.mjs';
 
 /** Rule groups in run order. A group is `(ctx) => finding[]`; a crash is isolated to its group. */
 export const GROUPS = Object.freeze({
-  missingFiles, missingRegistered, archiveNames, adrFiles,
+  missingFiles, unreadableFiles, missingRegistered, archiveNames, adrFiles,
   parserErrors, sectionHeadings, placement, extensionIds, unregisteredPrefixes, registry,
   badIds, provisionalIds, duplicateIds,
   recordRules, blockedBy, danglingRefs, epicClosure, transitions,
