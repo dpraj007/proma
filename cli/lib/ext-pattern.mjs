@@ -12,8 +12,8 @@
 //
 // No groups, alternation, backreferences, anchors or lookaround.
 
-export const MAX_PATTERN_LENGTH = 64;
-export const MAX_ID_LENGTH = 64;
+const MAX_PATTERN_LENGTH = 64;
+const MAX_ID_LENGTH = 64;
 const MAX_REPEAT = 64;
 const LITERAL_RE = /^[A-Za-z0-9_-]$/;
 const ESCAPABLE_RE = /^[./:#@~=!%&,;<>'"` ]$|^[-_]$/;

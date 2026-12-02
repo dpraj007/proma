@@ -32,7 +32,7 @@ export function finding(rule, file, line, message, severity) {
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Order by file, line, rule, then message (plain code-unit order, locale independent). */
-export function compareFindings(a, b) {
+function compareFindings(a, b) {
   return cmp(a.file, b.file) || a.line - b.line || cmp(a.rule, b.rule) || cmp(a.message, b.message);
 }
 

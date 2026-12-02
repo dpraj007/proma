@@ -37,15 +37,15 @@ The single code source for PROTOCOL.md. `test/unit/spec-drift.test.mjs` parses t
 | Export | Meaning |
 |---|---|
 | `PROTOCOL_VERSION` `'2.0'`, `PROTOCOL_MAJOR` `2`, `PROTOCOL_MINOR` `0` | §21 |
-| `PATHS` | `{ agents, claude, gitattributes, dir, protocol, state, roadmap, backlog, inbox, log, extensions, decisions, archive, todo, progress }`, root-relative POSIX paths (`decisions`/`archive` are directories) |
+| `PATHS` | `{ agents, claude, geminiMd, gitattributes, dir, protocol, state, roadmap, backlog, inbox, log, extensions, decisions, archive, todo, progress }`, root-relative POSIX paths (`decisions`/`archive` are directories) |
 | `ARCHIVE_NAME_RE`, `GITATTRIBUTES_LINE` | `YYYY-MM.md` (month 01-12); `'proma/LOG.md merge=union'` |
 | `ENUMS` | `{ taskStatus, priority, epicStatus, inboxStatus, inboxGate, adrStatus, flag, handoffState }`: arrays of lowercase strings (§6) |
 | `ENUM_TITLES` | labels of the §6 table to `ENUMS` keys |
 | `TYPES` `['epic','task','in','adr']`, `TYPE_INFO` | `TYPE_INFO[type] = { prefix, file, statusEnum }` (`file` is null for adr) |
 | `CORE_PREFIXES`, `PREFIX_TO_TYPE` | `['EPIC','TASK','IN','ADR']`; `{ EPIC:'epic', TASK:'task', IN:'in', ADR:'adr' }` |
-| `TERMINAL_STATUSES`, `TRANSITIONS` | terminal statuses per type; `TRANSITIONS[type][from] = [to, ...]` (§6) |
+| `TRANSITIONS`, `isTerminal` | `TRANSITIONS[type][from] = [to, ...]` (§6); `isTerminal(type, status)` |
 | `ID_PATTERNS` | `ID_PATTERNS[PREFIX] = { final: RegExp, provisional: RegExp\|null }` (§7) |
-| `ID_MIN_WIDTH`, `CUSTOM_PREFIX_RE`, `ID_SHAPE_RE`, `PROVISIONAL_SLUG_MAX` | padding widths `{EPIC:2,TASK:3,IN:3,ADR:3}`; `^[A-Z]{2,6}$`; `^([A-Z]{2,6})-\S+$`; `12` |
+| `CUSTOM_PREFIX_RE`, `PROVISIONAL_SLUG_MAX` | `^[A-Z]{2,6}$`; `12` |
 | `HEADING_RE`, `FIELD_LINE_RE`, `FIELD_KEY_RE`, `PART_HEADING_RE` | §3 grammar. `HEADING_RE = /^### (\S+) — (\S.*)$/` (em dash U+2014). `FIELD_LINE_RE` captures `[key, value]`. `PART_HEADING_RE = /^#### (\S[^\n]*)$/` is linear on purpose: it captures the rest of the line, so callers `.trim()` the name (a lazy group before `\s*$` is quadratic) |
 | `DATE_RE`, `AGENT_ID_RE`, `AGENT_UNKNOWN` | shape only (use `isValidDate` for the calendar); §15 regex; `'unknown'` |
 | `ANSWER_PLACEHOLDER` | `'<!-- answer below this line -->'` |
@@ -56,11 +56,9 @@ The single code source for PROTOCOL.md. `test/unit/spec-drift.test.mjs` parses t
 | `BUDGETS` | `{ stateBytes: 8192, agentsBlockStartBytes: 20480, blockLines: 20, blockBytes: 1536, skillLines: 150 }` |
 | `FIELDS` | per-type field tables (§4): `FIELDS[type][key] = { req: 'R'\|'C'\|'O', kind, enum?, prefix?, whenStatus?, iff? }`; types `task epic in adr extension`. `kind` is `enum` (`enum` names an `ENUMS` key), `date`, `id` (`prefix` = required ID prefix), `blocked_by`, `idlist`, `text`. For `C` fields `whenStatus` lists the statuses that require it and `iff: true` means it must be absent otherwise (`closed-mismatch`) |
 | `BODY_PARTS` | `BODY_PARTS[type] = { required: [...], optional: [...] }` of `####` part names |
-| `REF_FIELDS` | `{ task:['epic'], epic:['signoff'], in:['affects'], adr:['affects','superseded_by'] }`: fields that reference other records |
 | `STATE_KEYS` | ordered `[{ key, kind, prefix?, neutral }]`; `neutral` is the self-heal value for a missing key; `STATE_KEY_NAMES` is the key list |
-| `HANDOFF_FIELDS`, `HANDOFF_FIELD_NAMES`, `STATE_SECTIONS` | `[{ key, kind, enum?, prefix? }]`; `['Flags','Handoff']` |
+| `HANDOFF_FIELDS`, `HANDOFF_FIELD_NAMES` | `[{ key, kind, enum?, prefix? }]` |
 | `RULES`, `RULE_NAMES` | the 41 §22 rules, in table order: `{ name, severities: ['error'\|'warning', ...], section, strict }`. `strict` is the severity under `--strict` (only `provisional-id`: `'error'`), else null. Rules with two severities (`blocked-mismatch`, `protocol-skew`) list both; the variant is chosen by the checker |
-| `ADR_SLUG_MAX` | `50` |
 
 ### Functions
 
@@ -251,7 +249,7 @@ newestMentionDate(model.log, 'TASK-004');   // '2026-12-01'
 
 **`loadProject(rootDir) -> model`** (rootDir contains `proma/`). Throws only `E_ROOT` if `rootDir` is not a directory. Missing and unreadable files are recorded, never thrown. Files under `proma/` that §2 and §18 do not name are ignored. The model is deeply frozen.
 
-**Read limits** (this CLI runs on repos that may be hostile): a file over `MAX_FILE_BYTES` (2 MB, checked with `statSync` before reading) or that is not a regular file is skipped and recorded in `unreadable`; `decisions/`, `archive/` and registered extension directories list at most `MAX_DIR_FILES` (500) `*.md` files (the overflow is one `unreadable` entry for the directory); at most `MAX_TOTAL_BYTES` (64 MB) are read in total. `check` reports each as a `missing-file` finding (`unreadableFiles`). `refusalFor(fullPath)` is the shared pre-read test (the reason, or `null`).
+**Read limits** (this CLI runs on repos that may be hostile): a file over `MAX_FILE_BYTES` (2 MB, checked with `statSync` before reading) or that is not a regular file is skipped and recorded in `unreadable`; `decisions/`, `archive/` and registered extension directories list at most `MAX_DIR_FILES` (500) `*.md` files (the overflow is one `unreadable` entry for the directory); at most 64 MB are read in total. `check` reports each as a `missing-file` finding (`unreadableFiles`). `refusalFor(fullPath)` is the shared pre-read test (the reason, or `null`).
 
 ```
 model = {
@@ -348,7 +346,7 @@ isRepo(root);                                            // false when git is mi
   - Failure: throws `PromaError` `E_WRITE` with `details = { changed: string[], failed: string, backups: string[], backupDir? }` (files already replaced, the file that failed, backup copies made); temp files are always removed. There is no rollback: the backups are the recovery path. `E_ARGS` for a malformed `files` argument.
   - Content is written as UTF-8; pass the string from `serializeText(...)` to keep EOL and BOM.
 - **`resolveInside(rootDir, path) -> absolutePath`**: the lexical path check used by `writeAll`; throws `E_PATH`.
-- **`fsx-safe.mjs`**: `linkInfo(root, rel) -> { link, real, inside, at, last }`, `sameFile(root, relA, relB)`, `refuseLinksInProma(root, rel)`, `safeTarget(root, rel, abs, isDelete)`. **`fsx-backup.mjs`**: `BACKUP_ROOT`, `GITIGNORE_LINE`, `ignoresBackups(text)`, `stamp(date)`, `createBackupDir`, `backupItems`.
+- **`fsx-safe.mjs`**: `linkInfo(root, rel) -> { link, real, inside, at, last }`, `sameFile(root, relA, relB)`, `refuseLinksInProma(root, rel)`, `safeTarget(root, rel, abs, isDelete)`. **`fsx-backup.mjs`**: `BACKUP_ROOT`, `GITIGNORE_LINE`, `ignoresBackups(text)`, `stamp(date)`, `backupItems`.
 ```js
 const r = writeAll(root, [{ path: 'proma/TODO.md', content: views.todo, backup: true }, { path: 'proma/PROGRESS.md', content: views.progress }]);
 r.written;   // ['proma/PROGRESS.md', 'proma/TODO.md']
@@ -358,7 +356,7 @@ writeAll(root, [{ path: '../x', content: '' }]);   // throws E_PATH
 
 ## guard.mjs (protocol skew, §21)
 
-**`assertWritable(model, tool = TOOL)`** throws `PromaError` `E_SKEW` when STATE's `protocol:` is not `MAJOR.MINOR`, is another MAJOR or a newer MINOR than the tool, or the vendored `proma/PROTOCOL.md` marker is (an older MINOR, a missing `protocol:` key and an unparseable marker pass; `check` reports those). Used by `tick`, `render` (not `--check`), `finalize-ids`, `upgrade`, `uninstall` (not `--purge`) and `init --force`. Also exports `TOOL`, `skewError(what, version, tool)` and `protocolProblem(model, tool)`.
+**`assertWritable(model, tool = TOOL)`** throws `PromaError` `E_SKEW` when STATE's `protocol:` is not `MAJOR.MINOR`, is another MAJOR or a newer MINOR than the tool, or the vendored `proma/PROTOCOL.md` marker is (an older MINOR, a missing `protocol:` key and an unparseable marker pass; `check` reports those). Used by `tick`, `render` (not `--check`), `finalize-ids`, `upgrade`, `uninstall` (not `--purge`) and `init --force`. Also exports `TOOL` and `skewError(what, version, tool)`.
 
 ## install-record.mjs, json-scan.mjs, precommit.mjs
 

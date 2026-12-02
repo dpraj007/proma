@@ -5,7 +5,7 @@ import { TYPES, TYPE_INFO } from '../spec.mjs';
 
 
 /** The field entry (`{ key, value, line }`) for `key`, first occurrence. */
-export const fieldOf = (record, key) => record.fields.find((f) => f.key === key);
+const fieldOf = (record, key) => record.fields.find((f) => f.key === key);
 
 /** Line of the field `key`, or of the record heading when the field is absent. */
 export const fieldLine = (record, key) => fieldOf(record, key)?.line ?? record.line;
@@ -17,7 +17,7 @@ export const splitList = (value) => value.split(',').map((s) => s.trim());
 export const baseName = (path) => basename(path);
 
 /** True if `entry` is a record whose file role gives it a §4 schema. */
-export function hasSchema(entry) {
+function hasSchema(entry) {
   if (!TYPES.includes(entry.type)) return false;
   return entry.live ? entry.prefix === TYPE_INFO[entry.type].prefix : true;
 }

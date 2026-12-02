@@ -20,10 +20,9 @@ import { GITIGNORE_PATH, GITIGNORE_LINE } from './fsx-backup.mjs';
 import { linkInfo } from './fsx-safe.mjs';
 import { assertWritable } from './guard.mjs';
 import { loadProject } from './project.mjs';
-import { readIf, HOOK_PATH } from './init.mjs';
-import { isInstalledHook } from './precommit.mjs';
+import { readIf } from './cli-util.mjs';
+import { isInstalledHook, HOOK_PATH } from './precommit.mjs';
 
-const GEMINI_MD = 'GEMINI.md';
 const rm = (path) => ({ path, content: null });
 
 /** Rewrite `path` with `text`, or delete it when nothing but whitespace is left. */
@@ -135,7 +134,7 @@ export function planUninstall(root, opts) {
   const merged = mergeChanges(
     agentsRemoval(root),
     importRemoval(root, PATHS.claude, prior),
-    importRemoval(root, GEMINI_MD, prior),
+    importRemoval(root, PATHS.geminiMd, prior),
     gitattributesRemoval(root, prior, opts.purge),
     gemini.changes,
     gitignoreRemoval(root, prior, opts.purge),

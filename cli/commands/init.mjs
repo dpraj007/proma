@@ -1,5 +1,6 @@
 // `proma init [name] [desc] [--agent <id>] [--gemini] [--gemini-md] [--claude] [--pre-commit] [--force]`
-import { planInit, initOptions, parseCli, execute } from '../lib/init.mjs';
+import { planInit, initOptions } from '../lib/init.mjs';
+import { parseCli, execute } from '../lib/cli-util.mjs';
 
 const USAGE = `Usage: proma init [name] [desc] [--agent <id>] [--gemini] [--gemini-md] [--claude] [--pre-commit] [--force]
 

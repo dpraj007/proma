@@ -24,7 +24,7 @@ export function stamp(date) {
 }
 
 /** Create a fresh, empty backup directory; returns its root-relative POSIX path. */
-export function createBackupDir(rootAbs, date) {
+function createBackupDir(rootAbs, date) {
   refuseLinksInProma(rootAbs, BACKUP_ROOT);
   const base = `${BACKUP_ROOT}/${stamp(date)}`;
   mkdirSync(join(rootAbs, ...BACKUP_ROOT.split('/')), { recursive: true });
@@ -41,7 +41,7 @@ export function createBackupDir(rootAbs, date) {
 }
 
 /** True for an item that is wanted in the backup and exists as a file (identical content is still saved). */
-export function needsBackup(item, all) {
+function needsBackup(item, all) {
   if (!(all || item.backup)) return false;
   try {
     return statSync(item.abs).isFile();

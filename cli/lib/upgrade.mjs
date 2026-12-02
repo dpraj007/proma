@@ -1,16 +1,14 @@
 // `proma upgrade` planning (PROTOCOL §21): refuse a v1 project, a newer protocol and
 // any `proma check` error, then re-vendor PROTOCOL.md, refresh the AGENTS.md block
 // and bump `protocol:` for an older MINOR. Never downgrades, never commits.
-import { PATHS, parseVersion } from './spec.mjs';
+import { PATHS, parseVersion, protocolMarker } from './spec.mjs';
 import { checkProject } from './check/index.mjs';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.mjs';
 import { TOOL, skewError } from './guard.mjs';
 import { serializeText } from './text.mjs';
-import { agentsChanges, mergeChanges, NO_CHANGES } from './inject.mjs';
-import { readIf, vendoredProtocol } from './init.mjs';
+import { agentsChanges, mergeChanges, vendoredProtocol, NO_CHANGES } from './inject.mjs';
+import { readIf } from './cli-util.mjs';
 import { loadProject } from './project.mjs';
-
-const MARKER_RE = /^<!-- proma-protocol: (\S+) -->/;
 
 /** check findings that upgrade repairs itself (the vendored copy, the block) or that are derived (views). */
 const repaired = (f) => f.rule === 'block-missing' || f.rule === 'stale-view'
@@ -23,8 +21,7 @@ function versionCheck(state, vendored, tool) {
   }
   const version = parseVersion(fm.values.protocol);
   if (!version) return { error: `${PATHS.state} has an invalid protocol "${fm.values.protocol}" (expected MAJOR.MINOR).` };
-  const marker = vendored ? MARKER_RE.exec(vendored.text) : null;
-  const vendoredVersion = marker ? parseVersion(marker[1]) : null;
+  const vendoredVersion = parseVersion(vendored ? protocolMarker(vendored.text) : null);
   const error = skewError(PATHS.state, version, tool) ?? (vendoredVersion ? skewError(PATHS.protocol, vendoredVersion, tool) : null);
   return error ? { error } : { version };
 }

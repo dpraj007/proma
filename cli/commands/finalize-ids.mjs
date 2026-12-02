@@ -36,7 +36,7 @@ function defaultAgent(env) {
 }
 
 /** Check errors that block finalizing: every error except the provisional-id rule itself. */
-export function blockingErrors(model) {
+function blockingErrors(model) {
   return checkProject(model).findings.filter((f) => f.severity === 'error' && f.rule !== 'provisional-id');
 }
 

@@ -20,6 +20,15 @@ export function parseVersion(text) {
   return m ? { major: Number(m[1]), minor: Number(m[2]) } : null;
 }
 
+/** The first line of a vendored proma/PROTOCOL.md: `<!-- proma-protocol: 2.0 -->`. */
+const PROTOCOL_MARKER_RE = /^<!-- proma-protocol: (\S+) -->/;
+
+/** The version named by the marker on the first line of a vendored PROTOCOL.md's `text`, or null. */
+export function protocolMarker(text) {
+  const m = PROTOCOL_MARKER_RE.exec(String(text ?? '').split('\n', 1)[0]);
+  return m ? m[1] : null;
+}
+
 /** Compare two version strings: 'none' | 'minor' | 'major' | 'invalid'. */
 export function versionSkew(a, b) {
   const va = parseVersion(a);
@@ -33,6 +42,7 @@ export function versionSkew(a, b) {
 export const PATHS = deepFreeze({
   agents: 'AGENTS.md',
   claude: 'CLAUDE.md',
+  geminiMd: 'GEMINI.md',
   gitattributes: '.gitattributes',
   dir: 'proma',
   protocol: 'proma/PROTOCOL.md',
@@ -88,7 +98,7 @@ export const TYPE_INFO = deepFreeze({
 export const CORE_PREFIXES = deepFreeze(['EPIC', 'TASK', 'IN', 'ADR']);
 export const PREFIX_TO_TYPE = deepFreeze({ EPIC: 'epic', TASK: 'task', IN: 'in', ADR: 'adr' });
 
-export const TERMINAL_STATUSES = deepFreeze({
+const TERMINAL_STATUSES = deepFreeze({
   task: ['done', 'cancelled'],
   epic: ['closed'],
   in: ['resolved'],
@@ -127,9 +137,9 @@ export const ID_PATTERNS = deepFreeze({
   IN: { final: /^IN-\d{3,}$/, provisional: /^IN-[a-z][a-z0-9]{0,11}-[1-9]\d*$/ },
   ADR: { final: /^ADR-\d{3,}$/, provisional: /^ADR-[a-z][a-z0-9]{0,11}-[1-9]\d*$/ },
 });
-export const ID_MIN_WIDTH = deepFreeze({ EPIC: 2, TASK: 3, IN: 3, ADR: 3 });
+const ID_MIN_WIDTH = deepFreeze({ EPIC: 2, TASK: 3, IN: 3, ADR: 3 });
 export const CUSTOM_PREFIX_RE = /^[A-Z]{2,6}$/;
-export const ID_SHAPE_RE = /^([A-Z]{2,6})-\S+$/;
+const ID_SHAPE_RE = /^([A-Z]{2,6})-\S+$/;
 export const PROVISIONAL_SLUG_MAX = 12;
 
 /**
@@ -271,11 +281,6 @@ export const BODY_PARTS = deepFreeze({
   task: { required: [], optional: [] },
 });
 
-/** Fields whose values are references to other records (dangling-ref, §22). */
-export const REF_FIELDS = deepFreeze({
-  task: ['epic'], epic: ['signoff'], in: ['affects'], adr: ['affects', 'superseded_by'],
-});
-
 // --- STATE.md (§5) ----------------------------------------------------------
 // neutral: value self-heal writes for a missing key (§9 step 7).
 export const STATE_KEYS = deepFreeze([
@@ -298,7 +303,6 @@ export const HANDOFF_FIELDS = deepFreeze([
   { key: 'uncommitted', kind: 'text' },
 ]);
 export const HANDOFF_FIELD_NAMES = deepFreeze(HANDOFF_FIELDS.map((k) => k.key));
-export const STATE_SECTIONS = deepFreeze(['Flags', 'Handoff']);
 
 // --- check rules (§22). severities: possible severities; strict: severity under --strict
 const r = (name, severities, section, strict = null) => ({ name, severities, section, strict });
@@ -366,7 +370,7 @@ export function formatLogLine({ date, agent, subject = '-', event, text }) {
 // --- ADR file names (§12) ----------------------------------------------------
 const ADR_FILE_FINAL_RE = /^(ADR-\d{3,})-(.+)\.md$/;
 const ADR_FILE_PROV_RE = /^(ADR-[a-z][a-z0-9]{0,11}-[1-9]\d*)-(.+)\.md$/;
-export const ADR_SLUG_MAX = 50;
+const ADR_SLUG_MAX = 50;
 
 /** Lowercase hyphenated slug of a title, at most 50 characters (§12). */
 export function slugify(title) {

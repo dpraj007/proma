@@ -38,7 +38,7 @@ function vendoredProblem(model, tool) {
 }
 
 /** The first reason a write must be refused for `model`, or null. */
-export function protocolProblem(model, tool = TOOL) {
+function protocolProblem(model, tool = TOOL) {
   return stateProblem(model, tool) ?? vendoredProblem(model, tool);
 }
 

@@ -1,5 +1,5 @@
 // `proma upgrade`
-import { parseCli, execute } from '../lib/init.mjs';
+import { parseCli, execute } from '../lib/cli-util.mjs';
 import { planUpgrade } from '../lib/upgrade.mjs';
 
 const USAGE = `Usage: proma upgrade [--force-eol]

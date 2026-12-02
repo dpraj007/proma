@@ -134,3 +134,11 @@ test('PromaError carries a code and frozen details', () => {
   assert.ok(e instanceof Error);
   assert.equal(Object.isFrozen(e.details), true);
 });
+
+test('protocolMarker reads the version from the first line of a vendored PROTOCOL.md', () => {
+  assert.equal(S.protocolMarker('<!-- proma-protocol: 2.1 -->\n# ProMa'), '2.1');
+  assert.equal(S.protocolMarker('<!-- proma-protocol: 2.1 -->'), '2.1');
+  assert.equal(S.protocolMarker('# ProMa\n<!-- proma-protocol: 2.1 -->'), null, 'only the first line counts');
+  assert.equal(S.protocolMarker(''), null);
+  assert.equal(S.PATHS.geminiMd, 'GEMINI.md');
+});

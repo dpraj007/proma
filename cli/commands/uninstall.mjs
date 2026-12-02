@@ -1,5 +1,5 @@
 // `proma uninstall [--purge --yes]`
-import { parseCli, execute } from '../lib/init.mjs';
+import { parseCli, execute } from '../lib/cli-util.mjs';
 import { planUninstall } from '../lib/uninstall.mjs';
 
 const USAGE = `Usage: proma uninstall [--purge --yes] [--force-eol]

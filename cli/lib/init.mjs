@@ -1,49 +1,40 @@
 // `proma init` planning: scaffold proma/ from the shipped templates and wire
 // the instruction files. `planInit` reads the project directory and computes
-// every file in memory; `applyPlan` writes them in one `writeAll` call.
-import { readFileSync, existsSync, statSync, chmodSync, rmdirSync } from 'node:fs';
+// every file in memory; cli-util's `applyPlan` writes them in one `writeAll` call.
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { parseArgs } from 'node:util';
 import { PATHS, GITATTRIBUTES_LINE, AGENT_ID_RE, AGENT_UNKNOWN } from './spec.mjs';
+import { readIf } from './cli-util.mjs';
 import { PromaError } from './errors.mjs';
-import { readTextIfExists, normalizeEol, serializeText } from './text.mjs';
-import { writeAll, resolveInside } from './fsx.mjs';
+import { normalizeEol, serializeText } from './text.mjs';
 import { today } from './clock.mjs';
 import {
-  SPEC_DIR, agentsChanges, importChanges, importLinkVerdict, mergeChanges, writeEntry, appendLine, NO_CHANGES,
+  SPEC_DIR, vendoredProtocol, agentsChanges, importChanges, importLinkVerdict, mergeChanges, writeEntry, appendLine, NO_CHANGES,
 } from './inject.mjs';
 import { SETTINGS_PATH, mergeGemini, recordFromMerge } from './gemini-settings.mjs';
 import {
   INSTALL_RECORD_PATH, parseInstallRecord, serializeInstallRecord, mergeRecord,
 } from './install-record.mjs';
 import { GITIGNORE_PATH, GITIGNORE_LINE, ignoresBackups } from './fsx-backup.mjs';
-import { linkInfo } from './fsx-safe.mjs';
 import { assertWritable } from './guard.mjs';
-import { HOOK_CONTENT, HOOK_SNIPPET } from './precommit.mjs';
+import { HOOK_CONTENT, HOOK_SNIPPET, HOOK_PATH } from './precommit.mjs';
 import { loadProject } from './project.mjs';
 
-export const HOOK_PATH = '.git/hooks/pre-commit';
-export { HOOK_CONTENT, HOOK_SNIPPET } from './precommit.mjs';
-const GEMINI_MD = 'GEMINI.md';
 const TEMPLATE_PATHS = ['state', 'roadmap', 'backlog', 'inbox', 'log', 'extensions', 'todo', 'progress'].map((k) => PATHS[k]);
 
 const toDisk = (root, rel) => join(root, ...rel.split('/'));
-export const readIf = (root, rel) => readTextIfExists(toDisk(root, rel));
 const isDir = (root, rel) => { try { return statSync(toDisk(root, rel)).isDirectory(); } catch { return false; } };
 const lf = (path) => normalizeEol(readFileSync(path, 'utf8'));
 
 /** Collapse whitespace and control characters into a single-line value. */
-export const oneLine = (s) => String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+const oneLine = (s) => String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Validate the agent id from `--agent`, else PROMA_AGENT, else `unknown` (PROTOCOL §15). */
-export function resolveAgent(flag, env) {
+function resolveAgent(flag, env) {
   const raw = oneLine(flag ?? env.PROMA_AGENT ?? AGENT_UNKNOWN);
   if (raw === AGENT_UNKNOWN || AGENT_ID_RE.test(raw)) return raw;
   throw new PromaError('E_ARGS', `invalid agent id "${raw}": expected <harness>/<model> (e.g. claude-code/opus-5.5) or "unknown"`);
 }
-
-/** The vendored copy of the protocol: LF text, as written to proma/PROTOCOL.md. */
-export const vendoredProtocol = () => ({ path: PATHS.protocol, content: lf(join(SPEC_DIR, 'PROTOCOL.md')) });
 
 function scaffoldFiles(vars) {
   const fill = (text) => text.replace(/\{\{(\w+)\}\}/g, (m, key) => (Object.hasOwn(vars, key) ? vars[key] : m));
@@ -72,7 +63,7 @@ function claudeChanges(root, opts) {
 
 function geminiMdChanges(root, opts) {
   if (!opts.geminiMd) return NO_CHANGES;
-  const changes = importFileChanges(root, GEMINI_MD, true);
+  const changes = importFileChanges(root, PATHS.geminiMd, true);
   const warning = 'GEMINI.md imports AGENTS.md; Google Antigravity reads both GEMINI.md and AGENTS.md, so the ProMa block may load twice there.';
   return { ...changes, warnings: [...changes.warnings, warning] };
 }
@@ -162,69 +153,4 @@ export function initOptions(root, { positionals, values }, env) {
     force: Boolean(values.force),
     env,
   };
-}
-
-/** Write a plan with one `writeAll` call (`forceEol` allows rewriting mixed-EOL files), then apply modes and prune empty directories. */
-export function applyPlan(root, plan, { forceEol = false } = {}) {
-  const result = writeAll(root, plan.files, { forceEol });
-  for (const rel of plan.executable ?? []) {
-    try { chmodSync(resolveInside(root, rel), 0o755); } catch { /* no POSIX modes (Windows) */ }
-  }
-  for (const rel of plan.removeDirs ?? []) {
-    try {
-      if (!linkInfo(root, rel).link) rmdirSync(resolveInside(root, rel));
-    } catch { /* not empty or already gone */ }
-  }
-  return result;
-}
-
-/** Print the touched files, then notes (stdout) and warnings (stderr). */
-export function report(io, command, plan, result) {
-  const created = new Set(result.created);
-  const lines = [
-    ...result.written.map((p) => `  ${created.has(p) ? 'created ' : 'modified'} ${p}`),
-    ...result.removed.map((p) => `  removed  ${p}`),
-  ];
-  io.stdout(lines.length > 0 ? `proma ${command}:\n${lines.join('\n')}\n` : `proma ${command}: nothing to change\n`);
-  if (result.backupDir) {
-    io.stdout(`backup: ${result.backedUp.length} original file(s) saved in ${result.backupDir}/ (git-ignored; delete when no longer needed)\n`);
-  }
-  for (const note of plan.notes) io.stdout(`${note}\n`);
-  for (const warning of plan.warnings) io.stderr(`proma ${command}: warning: ${warning}\n`);
-}
-
-/**
- * Parse CLI arguments with node:util parseArgs. Returns { parsed } or
- * { exit } (usage errors print to stderr and exit 2, --help prints and exits 0).
- */
-export function parseCli(command, usage, options, args, io) {
-  let parsed;
-  try {
-    parsed = parseArgs({ args, options: { ...options, help: { type: 'boolean', short: 'h' } }, allowPositionals: true });
-  } catch (err) {
-    io.stderr(`proma ${command}: ${err.message}\n${usage}\n`);
-    return { exit: 2 };
-  }
-  if (parsed.values.help) {
-    io.stdout(`${usage}\n`);
-    return { exit: 0 };
-  }
-  return { parsed };
-}
-
-/** Run `build()` (returns a plan), apply and report it; map errors to exit codes. */
-export async function execute(io, command, build, { forceEol = false } = {}) {
-  try {
-    const plan = build();
-    if (plan.error) {
-      io.stderr(`proma ${command}: ${plan.error}\n`);
-      return plan.exitCode ?? 1;
-    }
-    report(io, command, plan, applyPlan(io.cwd, plan, { forceEol }));
-    return 0;
-  } catch (err) {
-    if (!(err instanceof PromaError)) throw err;
-    io.stderr(`proma ${command}: ${err.message}\n`);
-    return err.code === 'E_ARGS' ? 2 : 1;
-  }
 }

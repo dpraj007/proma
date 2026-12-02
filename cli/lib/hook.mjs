@@ -12,7 +12,7 @@ import { readTextIfExists } from './text.mjs';
 
 export const FORMATS = Object.freeze(['claude', 'agy', 'text']);
 export const MAX_CONTEXT_CHARS = 400;
-export const MAX_STATE_BYTES = 256 * 1024;
+const MAX_STATE_BYTES = 256 * 1024;
 const MAX_STDIN_BYTES = 1_000_000;
 const MAX_JSON_ATTEMPTS = 32;
 const WORKSPACE_KEYS = ['cwd', 'workspaceRoot', 'workspace_path'];
