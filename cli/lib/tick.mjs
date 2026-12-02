@@ -17,13 +17,15 @@ import {
   ENUMS, PATHS, STATE_KEYS, THRESHOLDS, compareIds, isTerminal, parseId, parseLogLine,
 } from './spec.mjs';
 import { parseState, setFlags, setHandoff } from './state.mjs';
-import { newText, serializeText } from './text.mjs';
+import { cleanLine, newText, serializeText } from './text.mjs';
 
 const SPEC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'spec');
 const DEFAULT_AGENT = 'proma-cli/unknown';
 const RECORD_FILES = [['roadmap', PATHS.roadmap, 'epic'], ['backlog', PATHS.backlog, 'task'], ['inbox', PATHS.inbox, 'in']];
 /** Files the tick cannot work without: if one exists but cannot be read, the tick stops. */
 const NEEDED = [PATHS.state, PATHS.roadmap, PATHS.backlog, PATHS.inbox, PATHS.log];
+/** Longest task title printed in the summary (record text is untrusted terminal output). */
+const TITLE_MAX = 80;
 const ev = (subject, event, text) => ({ subject, event, text });
 const names = (records) => records.map((r) => r.id);
 const splitList = (value) => (value ?? 'none').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
@@ -321,8 +323,8 @@ function summarize(ctx) {
     ...list('resolved', named('resolved')), ...list('unblocked', named('unblocked')),
     ...list('red', tagged('red')), ...list('yellow', tagged('yellow')), ...list('healed', healed),
     ...ctx.notes.map((n) => `warning: ${n}`),
-    `next task: ${next ? `${next.id} (${next.values.priority}) ${next.title}` : 'none pickable'}`,
-  ].join('\n');
+    `next task: ${next ? `${next.id} (${next.values.priority}) ${cleanLine(next.title, TITLE_MAX)}` : 'none pickable'}`,
+  ].map((line) => cleanLine(line)).join('\n');
 }
 
 /**

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import tick from '../../cli/commands/tick.mjs';
 import { planTick } from '../../cli/lib/tick.mjs';
 import { loadProject } from '../../cli/lib/project.mjs';
+import { cleanLine } from '../../cli/lib/text.mjs';
 import { fixture, tempCopy } from './_helpers.mjs';
 
 const io = (cwd, env = {}) => {
@@ -108,4 +109,33 @@ test('planTick with no agent keeps last_agent and uses the default LOG agent', (
     assert.match(state, /last_agent: codex\/gpt-5\.5/);
     assert.match(plan.changes.find((c) => c.path === 'proma/LOG.md').content, /\[proma-cli\/unknown\] - tick/);
   } finally { cleanup(); }
+});
+
+const ch = (...codes) => String.fromCharCode(...codes);
+const ESC = ch(0x1b);
+const BEL = ch(7);
+const BIDI = ch(0x202e);
+const ZWSP = ch(0x200b);
+
+test('the summary strips control characters, collapses whitespace and caps the next-task title at 80 (finding 10a)', async () => {
+  const { dir, cleanup } = tempCopy(fixture('v2-valid'));
+  try {
+    const evil = `${ESC}[2J${ESC}]0;pwned${BEL}  Tidy${ch(0)} ${ch(9)} the${BIDI}  ${'x'.repeat(200)}`;
+    write(dir, 'proma/BACKLOG.md', read(dir, 'proma/BACKLOG.md').replace('Document uplink failure modes', evil));
+    const run = io(dir);
+    assert.equal(await tick.run([], run.io), 0, run.err.join(''));
+    const out = run.out.join('');
+    for (const bad of [ESC, BEL, BIDI, ch(0)]) assert.ok(!out.includes(bad), `no U+${bad.charCodeAt(0).toString(16)} reaches the terminal`);
+    const line = out.split(ch(10)).find((l) => l.startsWith('next task: '));
+    assert.match(line, /^next task: TASK-006 \(low\) \[2J \]0;pwned Tidy the x+…$/);
+    assert.ok(line.slice('next task: TASK-006 (low) '.length).length <= 80);
+  } finally { cleanup(); }
+});
+
+test('cleanLine: controls and zero-width characters, whitespace runs and the cap', () => {
+  assert.equal(cleanLine(`a${ESC}[31m${ch(9)}b${ch(10, 10)}c${ZWSP}d`), 'a [31m b c d');
+  assert.equal(cleanLine('x'.repeat(100), 80).length, 80);
+  assert.equal(cleanLine('short', 80), 'short');
+  const cut = cleanLine(String.fromCodePoint(0x1f600).repeat(90), 80);
+  assert.equal([...cut].length, 80, 'cuts by character, never inside a surrogate pair');
 });
