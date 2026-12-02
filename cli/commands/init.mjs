@@ -53,7 +53,7 @@ async function run(args, io) {
 
 export default {
   name: 'init',
-  summary: 'scaffold proma/ and wire AGENTS.md, CLAUDE.md and Gemini settings',
+  summary: 'scaffold proma/ and the AGENTS.md block',
   usage: USAGE,
   run,
 };

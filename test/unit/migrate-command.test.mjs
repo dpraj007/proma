@@ -82,6 +82,23 @@ test('--write prints the backup, the findings and never creates a git repository
   assert.equal(existsSync(join(dir, '.git')), false);
 });
 
+test('--write keeps both backup folders out of git; a second run adds nothing', async () => {
+  const dir = project({});
+  writeFileSync(join(dir, '.gitignore'), 'node_modules/\n');
+  assert.equal((await proma(['migrate', '--write'], dir)).code, 0);
+  const lines = readFile(dir, '.gitignore').split('\n');
+  assert.deepEqual(lines, ['node_modules/', 'proma/.backup/', 'proma/.v1-backup-*/', '']);
+  const plan = planMigration(dir, { today: '2026-12-02', agent: 'x', env: {}, mode: 'write' });
+  assert.equal(plan.alreadyV2, true);
+});
+
+test('--write leaves an existing equivalent ignore line alone', async () => {
+  const dir = project({});
+  writeFileSync(join(dir, '.gitignore'), '/proma/.backup\nproma/.v1-backup-*/\n');
+  assert.equal((await proma(['migrate', '--write'], dir)).code, 0);
+  assert.equal(readFile(dir, '.gitignore'), '/proma/.backup\nproma/.v1-backup-*/\n');
+});
+
 test('a taken backup directory gets a numeric suffix; the new backup is verified', async () => {
   const dir = project({});
   mkdirSync(join(dir, 'proma', '.v1-backup-2026-12-02'));

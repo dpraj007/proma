@@ -45,11 +45,15 @@ test('main rejects unknown commands with exit 2', async () => {
   assert.match(buf.err, /unknown command "frobnicate"/);
 });
 
-test('a planned but missing command module exits 2 with a clear message', async () => {
-  const { buf, io } = capture();
-  const code = await main(['migrate'], io);
-  if (code !== 2) return; // module exists: nothing to assert here
-  assert.match(buf.err, /not available in this build/);
+test('every registered command has a module with the command shape', async () => {
+  for (const [name, summary] of Object.entries(COMMANDS)) {
+    const cmd = await loadCommand(name);
+    assert.ok(cmd, `cli/commands/${name}.mjs is missing`);
+    assert.equal(cmd.name, name);
+    assert.equal(cmd.summary, summary, `${name}: summary differs from the COMMANDS table`);
+    assert.equal(typeof cmd.run, 'function', name);
+    assert.match(cmd.usage, new RegExp(`proma ${name}`), name);
+  }
 });
 
 test('<command> --help prints the command usage', async () => {

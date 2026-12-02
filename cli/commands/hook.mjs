@@ -72,7 +72,7 @@ async function run(args, io) {
 
 export default {
   name: 'hook',
-  summary: 'Harness hook entry point (session-start prints context, never fails)',
+  summary: 'harness hook entry point (session-start)',
   usage: USAGE,
   run,
 };

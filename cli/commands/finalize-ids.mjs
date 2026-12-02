@@ -90,7 +90,7 @@ async function run(args, io) {
 
 export default {
   name: 'finalize-ids',
-  summary: 'Turn provisional IDs into final IDs and rewrite every reference',
+  summary: 'turn provisional IDs into final ones',
   usage: USAGE,
   run,
 };

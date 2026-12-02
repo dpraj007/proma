@@ -33,7 +33,7 @@ async function run(args, io) {
 
 export default {
   name: 'tick-status',
-  summary: 'Exit 0 if the daily tick is fresh, 1 if overdue',
+  summary: 'exit 1 if the daily tick is overdue',
   usage: USAGE,
   run,
 };

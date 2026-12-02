@@ -71,7 +71,7 @@ async function run(args, io) {
 
 export default {
   name: 'tick',
-  summary: 'Run the daily tick: archive, flag, self-heal, re-render views, bump STATE',
+  summary: 'run the daily tick (archive, flags, views)',
   usage: USAGE,
   run,
 };

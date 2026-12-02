@@ -76,7 +76,7 @@ async function run(args, io) {
 
 export default {
   name: 'check',
-  summary: 'Lint proma/ against PROTOCOL section 22 (exit 1 on errors)',
+  summary: 'lint proma/ against the protocol',
   usage: USAGE,
   run,
 };

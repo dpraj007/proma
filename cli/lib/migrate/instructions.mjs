@@ -5,6 +5,7 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { PATHS, GITATTRIBUTES_LINE } from '../spec.mjs';
 import { readTextIfExists, serializeText } from '../text.mjs';
+import { GITIGNORE_PATH, GITIGNORE_LINE, ignoresBackups } from '../fsx-backup.mjs';
 import {
   findBlock, agentsChanges, importChanges, mergeChanges, appendLine, NO_CHANGES,
 } from '../inject.mjs';
@@ -46,13 +47,24 @@ function withLocalRules(changes, lines) {
   return { changes: { ...changes, files: changes.files.map((f) => (f === target ? { ...f, content } : f)) }, kept: true };
 }
 
-function gitattributes(root) {
-  const file = readIf(root, PATHS.gitattributes);
-  if (file && file.text.split('\n').some((l) => l.trim() === GITATTRIBUTES_LINE)) return NO_CHANGES;
-  const text = appendLine(file ? file.text : '', GITATTRIBUTES_LINE);
+/** Append each `[line, isPresent]` whose isPresent(text) is false to `rel`; NO_CHANGES when all are present. */
+function ensureLines(root, rel, wanted) {
+  const file = readIf(root, rel);
+  const text = wanted.reduce((acc, [line, isPresent]) => (isPresent(acc) ? acc : appendLine(acc, line)), file ? file.text : '');
+  if (file && text === file.text) return NO_CHANGES;
   const base = file ?? { eol: '\n', bom: false };
-  return { ...NO_CHANGES, files: [{ path: PATHS.gitattributes, content: serializeText({ ...base, text }) }] };
+  return { ...NO_CHANGES, files: [{ path: rel, content: serializeText({ ...base, text }) }] };
 }
+
+const hasLine = (line) => (text) => text.split('\n').some((l) => l.trim() === line);
+const V1_BACKUP_IGNORE = 'proma/.v1-backup-*/';
+const V1_BACKUP_FORMS = new Set([V1_BACKUP_IGNORE, '/proma/.v1-backup-*/', 'proma/.v1-backup-*', '/proma/.v1-backup-*']);
+const ignoresV1Backups = (text) => text.split('\n').some((l) => V1_BACKUP_FORMS.has(l.trim()));
+
+const gitattributes = (root) => ensureLines(root, PATHS.gitattributes, [[GITATTRIBUTES_LINE, hasLine(GITATTRIBUTES_LINE)]]);
+
+/** Keep proma/.backup/ (writeAll originals) and proma/.v1-backup-<date>/ (the full v1 copy) out of commits. */
+const gitignore = (root) => ensureLines(root, GITIGNORE_PATH, [[GITIGNORE_LINE, ignoresBackups], [V1_BACKUP_IGNORE, ignoresV1Backups]]);
 
 /**
  * Plan the instruction-file changes. Returns { files, warnings, notes, report }.
@@ -64,7 +76,7 @@ export function instructionChanges(root, env = {}) {
   const custom = [...(claudeFile ? customBlockLines(claudeFile.text) : []), ...(agentsFile ? customBlockLines(agentsFile.text) : [])];
   const wantClaude = isDir(root, '.claude') || Boolean(env.CLAUDECODE);
   const agents = withLocalRules(agentsChanges(agentsFile), custom);
-  const merged = mergeChanges(agents.changes, importChanges(PATHS.claude, claudeFile, wantClaude), gitattributes(root));
+  const merged = mergeChanges(agents.changes, importChanges(PATHS.claude, claudeFile, wantClaude), gitattributes(root), gitignore(root));
   const v1 = [claudeFile, agentsFile].some((f) => f && findBlock(f.text)?.version === null);
   const report = mergeReports(
     v1 ? rep('mapped', 'CLAUDE.md', 'v1 PROMA block replaced by @AGENTS.md; the v2 block is in AGENTS.md (original kept in the proma .backup folder)') : emptyReport(),

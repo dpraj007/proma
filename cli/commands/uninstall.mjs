@@ -29,7 +29,7 @@ async function run(args, io) {
 
 export default {
   name: 'uninstall',
-  summary: 'remove the ProMa block, CLAUDE.md line and Gemini entries (keeps state)',
+  summary: 'remove ProMa integration (keeps state)',
   usage: USAGE,
   run,
 };

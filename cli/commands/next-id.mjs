@@ -38,7 +38,7 @@ async function run(args, io) {
 
 export default {
   name: 'next-id',
-  summary: 'Print the next free ID (--provisional for unattended agents)',
+  summary: 'print the next free ID for a prefix',
   usage: USAGE,
   run,
 };

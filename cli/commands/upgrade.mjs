@@ -27,7 +27,7 @@ async function run(args, io) {
 
 export default {
   name: 'upgrade',
-  summary: 're-vendor PROTOCOL.md and refresh the AGENTS.md block',
+  summary: 'refresh the vendored protocol and the block',
   usage: USAGE,
   run,
 };
