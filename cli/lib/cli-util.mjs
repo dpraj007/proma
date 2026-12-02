@@ -16,7 +16,7 @@ export const EXIT = Object.freeze({ OK: 0, ATTENTION: 1, USAGE: 2 });
 export const readIf = (root, rel) => readTextIfExists(join(root, ...rel.split('/')));
 
 /** The first line of a command's help text: `Usage: proma <name> ...`. */
-export const usageLine = (usage) => usage.split('\n', 1)[0];
+const usageLine = (usage) => usage.split('\n', 1)[0];
 
 /** Report a usage error on stderr, with the usage line; returns the usage exit code (2). */
 export function usageError(io, name, message, usage) {
@@ -37,7 +37,7 @@ export function noProject(io, name, root, { what = 'proma/ directory', code = EX
 }
 
 /** Exit code for a PromaError: a bad argument is a usage error (2); every other one is a refusal the user can act on (1). */
-export const exitFor = (err) => (err.code === 'E_ARGS' ? EXIT.USAGE : EXIT.ATTENTION);
+const exitFor = (err) => (err.code === 'E_ARGS' ? EXIT.USAGE : EXIT.ATTENTION);
 
 /** Report a PromaError on stderr and return its exit code; anything else is an internal error and is rethrown. */
 export function failWith(io, name, err) {
