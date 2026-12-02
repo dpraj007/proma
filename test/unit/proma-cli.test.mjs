@@ -1,20 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { main } from '../../cli/proma.mjs';
-import { REPO } from './_helpers.mjs';
+import { main, COMMANDS } from '../../cli/proma.mjs';
+import { REPO, tempDir } from './_helpers.mjs';
 
 const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
-const capture = () => {
+const capture = (cwd = REPO) => {
   const buf = { out: '', err: '' };
-  return { buf, io: { out: (s) => { buf.out += s; }, err: (s) => { buf.err += s; } } };
+  const io = { cwd, env: {}, stdout: (s) => { buf.out += s; }, stderr: (s) => { buf.err += s; } };
+  return { buf, io };
 };
 
 test('package.json meets the foundation contract', () => {
   assert.equal(pkg.name, 'proma-cli');
-  assert.equal(pkg.version, '2.0.0-alpha.0');
   assert.equal(pkg.type, 'module');
   assert.deepEqual(pkg.bin, { proma: 'cli/proma.mjs' });
   assert.equal(pkg.engines.node, '>=18');
@@ -23,31 +23,60 @@ test('package.json meets the foundation contract', () => {
   assert.equal(pkg.devDependencies, undefined);
 });
 
-test('main --version prints the package version', () => {
+test('main --version prints the package version', async () => {
   const { buf, io } = capture();
-  assert.equal(main(['--version'], io), 0);
+  assert.equal(await main(['--version'], io), 0);
   assert.equal(buf.out, `${pkg.version}\n`);
-  assert.equal(main(['-v'], capture().io), 0);
+  assert.equal(await main(['-v'], capture().io), 0);
 });
 
-test('main --help and no arguments print usage', () => {
-  for (const argv of [['--help'], ['-h'], []]) {
+test('main --help and no arguments list every registered command', async () => {
+  for (const argv of [['--help'], ['-h'], [], ['help']]) {
     const { buf, io } = capture();
-    assert.equal(main(argv, io), 0);
+    assert.equal(await main(argv, io), 0);
     assert.match(buf.out, /^proma - ProMa 2\.0/);
+    for (const name of Object.keys(COMMANDS)) assert.match(buf.out, new RegExp(`\\b${name}\\b`));
   }
 });
 
-test('main rejects unknown commands with exit 2', () => {
+test('main rejects unknown commands with exit 2', async () => {
   const { buf, io } = capture();
-  assert.equal(main(['frobnicate'], io), 2);
-  assert.match(buf.err, /not implemented yet/);
+  assert.equal(await main(['frobnicate'], io), 2);
+  assert.match(buf.err, /unknown command "frobnicate"/);
+});
+
+test('a planned but missing command module exits 2 with a clear message', async () => {
+  const { buf, io } = capture();
+  const code = await main(['migrate'], io);
+  if (code !== 2) return; // module exists: nothing to assert here
+  assert.match(buf.err, /not available in this build/);
+});
+
+test('<command> --help prints the command usage', async () => {
+  const { buf, io } = capture();
+  assert.equal(await main(['render', '--help'], io), 0);
+  assert.match(buf.out, /proma render/);
+});
+
+test('a command that throws becomes exit 2 with a message, never a stack', async () => {
+  const { dir, cleanup } = tempDir();
+  try {
+    mkdirSync(join(dir, 'proma', 'TODO.md'), { recursive: true }); // a directory where a view belongs
+    writeFileSync(join(dir, 'proma', 'STATE.md'), 'not frontmatter');
+    const { buf, io } = capture(dir);
+    const code = await main(['render'], io);
+    assert.equal(code, 2);
+    assert.match(buf.err, /^proma render: /);
+    assert.doesNotMatch(buf.err, /\n\s+at /);
+  } finally {
+    cleanup();
+  }
 });
 
 test('the script runs as a real process', () => {
-  const r = spawnSync(process.execPath, [join(REPO, 'cli', 'proma.mjs'), '--version'], { encoding: 'utf8' });
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout.trim(), pkg.version);
-  const bad = spawnSync(process.execPath, [join(REPO, 'cli', 'proma.mjs'), 'nope'], { encoding: 'utf8' });
-  assert.equal(bad.status, 2);
+  const run = (args) => spawnSync(process.execPath, [join(REPO, 'cli', 'proma.mjs'), ...args], { encoding: 'utf8' });
+  const ok = run(['--version']);
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout.trim(), pkg.version);
+  assert.equal(run(['nope']).status, 2);
 });

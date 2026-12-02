@@ -1,45 +1,102 @@
 #!/usr/bin/env node
-// proma: ProMa 2.0 command line. This is the foundation stub: only --help and
-// --version are wired. Commands (init, check, render, tick, ...) are added on
-// top of cli/lib/ in later changes.
-import { readFileSync } from 'node:fs';
+// proma: ProMa 2.0 command line. Dispatches to cli/commands/<name>.mjs modules,
+// each exporting { name, summary, usage, run(args, io) -> exit code }.
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const HELP = `proma - ProMa 2.0 project management CLI
+const HERE = dirname(fileURLToPath(import.meta.url));
 
-Usage: proma <command> [options]
-
-Options:
-  -h, --help       show this help
-  -v, --version    print the version
-
-Commands (planned, not wired yet):
-  init, check, next-id, render, tick, tick-status, hook, finalize-ids,
-  migrate, upgrade, uninstall
-
-Protocol: spec/PROTOCOL.md
-`;
+/** Registered commands, in help order: name -> one-line summary. */
+export const COMMANDS = Object.freeze({
+  init: 'scaffold proma/ and the AGENTS.md block',
+  check: 'lint proma/ against the protocol',
+  render: 'regenerate TODO.md and PROGRESS.md',
+  tick: 'run the daily tick (archive, flags, views)',
+  'tick-status': 'exit 1 if the daily tick is overdue',
+  'next-id': 'print the next free ID for a prefix',
+  hook: 'harness hook entry point (session-start)',
+  'finalize-ids': 'turn provisional IDs into final ones',
+  migrate: 'upgrade a v1 proma/ directory to protocol 2.0',
+  upgrade: 'refresh the vendored protocol and the block',
+  uninstall: 'remove ProMa integration (keeps state)',
+});
 
 function version() {
-  const pkg = join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
-  return JSON.parse(readFileSync(pkg, 'utf8')).version;
+  return JSON.parse(readFileSync(join(HERE, '..', 'package.json'), 'utf8')).version;
 }
 
-/** Run the CLI; returns the process exit code. Output goes through `io`. */
-export function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }) {
-  const [first] = argv;
+function help() {
+  const width = Math.max(...Object.keys(COMMANDS).map((n) => n.length));
+  const lines = Object.entries(COMMANDS).map(([n, s]) => `  ${n.padEnd(width)}  ${s}`);
+  return `proma - ProMa 2.0 project management CLI\n\nUsage: proma <command> [options]\n       proma <command> --help\n\nCommands:\n${lines.join('\n')}\n\nOptions:\n  -h, --help     show this help\n  -v, --version  print the version\n\nProtocol: proma/PROTOCOL.md (spec/PROTOCOL.md in the package)\n`;
+}
+
+async function loadCommand(name) {
+  try {
+    const mod = await import(pathToFileURL(join(HERE, 'commands', `${name}.mjs`)).href);
+    return mod.default;
+  } catch (e) {
+    if (e && e.code === 'ERR_MODULE_NOT_FOUND' && String(e.message).includes(`${name}.mjs`)) return null;
+    throw e;
+  }
+}
+
+const defaultIo = () => ({
+  cwd: process.cwd(),
+  env: process.env,
+  stdout: (s) => process.stdout.write(s),
+  stderr: (s) => process.stderr.write(s),
+});
+
+/** Run the CLI; resolves to the process exit code. All output goes through `io`. */
+export async function main(argv, io = defaultIo()) {
+  const [first, ...rest] = argv;
   if (first === '--version' || first === '-v') {
-    io.out(`${version()}\n`);
+    io.stdout(`${version()}\n`);
     return 0;
   }
-  if (first === undefined || first === '--help' || first === '-h') {
-    io.out(HELP);
+  if (first === undefined || first === '--help' || first === '-h' || first === 'help') {
+    io.stdout(help());
     return 0;
   }
-  io.err(`proma: command "${first}" is not implemented yet. Try --help.\n`);
-  return 2;
+  if (!Object.hasOwn(COMMANDS, first)) {
+    io.stderr(`proma: unknown command "${first}". Try \`proma --help\`.\n`);
+    return 2;
+  }
+  return runCommand(first, rest, io);
 }
 
-const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-if (invokedDirectly) process.exitCode = main(process.argv.slice(2));
+async function runCommand(name, args, io) {
+  try {
+    const cmd = await loadCommand(name);
+    if (!cmd) {
+      io.stderr(`proma ${name}: not available in this build yet.\n`);
+      return 2;
+    }
+    if (args.includes('--help') || args.includes('-h')) {
+      io.stdout(cmd.usage);
+      return 0;
+    }
+    return await cmd.run(args, io);
+  } catch (e) {
+    io.stderr(`proma ${name}: ${e && e.message ? e.message : String(e)}\n`);
+    if (io.env && io.env.PROMA_DEBUG) io.stderr(`${e && e.stack}\n`);
+    return 2;
+  }
+}
+
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}
