@@ -20,7 +20,8 @@ import { GITIGNORE_PATH, GITIGNORE_LINE } from './fsx-backup.mjs';
 import { linkInfo } from './fsx-safe.mjs';
 import { assertWritable } from './guard.mjs';
 import { loadProject } from './project.mjs';
-import { readIf, HOOK_PATH, HOOK_CONTENT } from './init.mjs';
+import { readIf, HOOK_PATH } from './init.mjs';
+import { isInstalledHook } from './precommit.mjs';
 
 const GEMINI_MD = 'GEMINI.md';
 const rm = (path) => ({ path, content: null });
@@ -85,7 +86,7 @@ function recordChange(root, prior, purge) {
 
 function hookRemoval(root) {
   const hook = readIf(root, HOOK_PATH);
-  return hook && serializeText(hook) === HOOK_CONTENT ? { ...NO_CHANGES, files: [rm(HOOK_PATH)] } : NO_CHANGES;
+  return hook && isInstalledHook(serializeText(hook)) ? { ...NO_CHANGES, files: [rm(HOOK_PATH)] } : NO_CHANGES;
 }
 
 /**

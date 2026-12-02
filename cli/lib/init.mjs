@@ -19,11 +19,11 @@ import {
 import { GITIGNORE_PATH, GITIGNORE_LINE, ignoresBackups } from './fsx-backup.mjs';
 import { linkInfo } from './fsx-safe.mjs';
 import { assertWritable } from './guard.mjs';
+import { HOOK_CONTENT, HOOK_SNIPPET } from './precommit.mjs';
 import { loadProject } from './project.mjs';
 
 export const HOOK_PATH = '.git/hooks/pre-commit';
-export const HOOK_CONTENT = '#!/bin/sh\n# Installed by `proma init --pre-commit`; `proma uninstall` removes it.\nnpx -y proma-cli check\n';
-export const HOOK_SNIPPET = 'npx -y proma-cli check || exit 1';
+export { HOOK_CONTENT, HOOK_SNIPPET } from './precommit.mjs';
 const GEMINI_MD = 'GEMINI.md';
 const TEMPLATE_PATHS = ['state', 'roadmap', 'backlog', 'inbox', 'log', 'extensions', 'todo', 'progress'].map((k) => PATHS[k]);
 
