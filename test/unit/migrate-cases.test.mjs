@@ -353,3 +353,23 @@ test('planMigration never writes under the project root', async () => {
   mkdirSync(join(v1.dir, 'x'), { recursive: true });
   writeFileSync(join(v1.dir, 'x', 'y.txt'), 'y');
 });
+
+test('continuation lines, placeholder prose, stray headings and tables without a separator are all kept', async () => {
+  const backlog = [
+    '### TASK-001 — Wrapped', '- **status:** open', '- **epic:** EPIC-01', '- **created:** 2026-11-02', '- **summary:** first part', '  second part', '- **completed:** (empty — reopened)',
+    '- **notes:** keep', '  - nested one', '  - nested two',
+  ].join('\n');
+  const roadmap = '### EPIC-01 — Core\n- **status:** active\n- **created:** 2026-11-01\n- **blocked_by:** (none — EPIC-00 dropped)\n- **exit_criteria:**\n  - [ ] one\n';
+  const state = '# STATE — Demo\n# **oops:** a second heading\n- **last_tick:** 2026-12-01\n';
+  const archive = '# Archive\n\n| lonely row without a separator |\n\nprose';
+  const m = await migrate({ 'proma/BACKLOG.md': backlog, 'proma/ROADMAP.md': roadmap, 'proma/STATE.md': state, 'proma/archive/2026-10-30.md': archive });
+  assert.deepEqual(errors(m), []);
+  assert.deepEqual(m.lost, []);
+  const t = rec(m.model.backlog, 'TASK-001');
+  assert.equal(t.values.summary, 'first part second part');
+  assert.match(t.values.note, /v1 closed: \(empty — reopened\)/);
+  assert.match(t.body, /- nested one\n- nested two/);
+  assert.match(rec(m.model.roadmap, 'EPIC-01').values.note, /v1 blocked_by: \(none — EPIC-00 dropped\)/);
+  assert.match(readFile(m.dir, 'proma/STATE.md'), /# \*\*oops:\*\* a second heading/);
+  assert.match(readFile(m.dir, 'proma/LOG.md'), /archive\/2026-10-30\.md: \| lonely row without a separator \|/);
+});

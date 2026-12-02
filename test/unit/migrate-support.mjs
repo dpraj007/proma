@@ -127,7 +127,7 @@ function accepted(it, blob) {
     if (has(text)) return true;
     return ID_LIST.test(text) && text.split(/\s*[|,]\s*/).every(has);
   }
-  if (it.kind === 'cell') return has(text) || gateOf(text).exact;
+  if (it.kind === 'cell') return has(text) || gateOf(text).exact || (ID_LIST.test(text) && text.split(/s*[|,]s*/).every(has));
   const body = text.replace(/^#{1,6}\s+/, '').replace(/^[🔴🟡]\s*/u, '').replace(/^Answer:\s*/, '');
   if (isHeading(text) && STRUCTURAL_HEADINGS.some((re) => re.test(body))) return true;
   if (PLACEHOLDER_LINES.some((re) => re.test(text)) || has(body)) return true;

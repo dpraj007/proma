@@ -83,7 +83,7 @@ test('v1 parser: fields, sub-lines, sections, headings that are not records, fen
 });
 
 test('tables: header, separator, rows with line numbers', () => {
-  const t = parseTables(['x', '| A | B |', '|---|---|', '| 1 | 2 |', '| 3 | 4 |', '', '| C |']);
+  const t = parseTables(['x', '| A | B |', '|---|---|', '| 1 | 2 |', '| 3 | 4 |', '', '| C |', '|---|', '| 5 |', '', '| not a table |']);
   assert.equal(t.length, 2);
   assert.deepEqual(t[0].header, ['a', 'b']);
   assert.deepEqual(t[0].rows.map((r) => [r.cells, r.line]), [[['1', '2'], 4], [['3', '4'], 5]]);

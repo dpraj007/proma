@@ -3,7 +3,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeV1, proma, listFiles, readFile } from './migrate-support.mjs';
+import { makeV1, V1_BASE, proma, listFiles, readFile } from './migrate-support.mjs';
 import { tempDir } from './_helpers.mjs';
 import { chooseBackupDir, backupTree, treeDigest, applyMigration } from '../../cli/lib/migrate/apply.mjs';
 import { planMigration } from '../../cli/lib/migrate/index.mjs';
@@ -155,4 +155,21 @@ test('planMigration on a v2 project reports alreadyV2 and on a non-project throw
   const empty = tempDir();
   cleanups.push(empty.cleanup);
   assert.throws(() => planMigration(empty.dir, { today: '2026-12-02' }), (e) => e.code === 'E_MIGRATE');
+});
+
+test('a failed write names the backup to restore from', () => {
+  const dir = project({});
+  const plan = { changes: [{ path: 'proma/a', content: 'x' }, { path: 'proma/a/b', content: 'y' }] };
+  assert.throws(() => applyMigration(dir, plan, '2026-12-02'), (e) => e.code === 'E_WRITE' && /backed up to proma\/\.v1-backup-2026-12-02/.test(e.message) && e.details.backup === 'proma/.v1-backup-2026-12-02');
+  assert.equal(existsSync(join(dir, 'proma', '.v1-backup-2026-12-02', 'STATE.md')), true);
+});
+
+test('the report warns about replaced views and mixed line endings', async () => {
+  const dir = project({ 'proma/TODO.md': '# TODO\n', 'proma/BACKLOG.md': V1_BASE['proma/BACKLOG.md'].replace('\n', '\r\n') });
+  const r = await proma(['migrate'], dir);
+  assert.equal(r.code, 0);
+  const report = readFile(dir, 'proma/MIGRATION-REPORT.md');
+  assert.match(report, /TODO\.md: derived view re-rendered/);
+  assert.match(report, /survives only in the backup directory/);
+  assert.match(report, /backlog: mixed line endings were normalised/);
 });
