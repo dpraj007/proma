@@ -1,0 +1,199 @@
+// Instruction-file injection (PROTOCOL §2, §19; plan "Injection rules").
+// Pure string functions that plan the AGENTS.md block and the `@AGENTS.md`
+// import line, plus small change-set builders that turn a plan into the
+// `{ path, content }` entries `writeAll` takes. Nothing here touches the disk
+// except reading the shipped block and the known-block hashes.
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BLOCK, BUDGETS, PATHS } from './spec.mjs';
+import { serializeText, normalizeEol } from './text.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+/** The shipped `spec/` directory (resolved from this file, not the cwd). */
+export const SPEC_DIR = join(HERE, '..', '..', 'spec');
+const KNOWN_PATH = join(HERE, 'known-blocks.json');
+
+export const IMPORT_LINE = '@AGENTS.md';
+const START_RE = /^<!-- PROMA:START(?: v(\d+))? -->[ \t]*$/m;
+const END_RE = /^<!-- PROMA:END -->[ \t]*$/m;
+const IMPORT_RE = /^[ \t]*@AGENTS\.md[ \t]*$/m;
+const H1_RE = /^# \S/;
+
+/** The shipped instruction block as LF text without a trailing newline. */
+export function shippedBlock() {
+  return normalizeEol(readFileSync(join(SPEC_DIR, 'agents-block.md'), 'utf8')).trimEnd();
+}
+
+/** SHA-256 (hex) of a block, ignoring EOL style and trailing whitespace. */
+export function blockHash(text) {
+  return createHash('sha256').update(normalizeEol(text).trimEnd()).digest('hex');
+}
+
+/** Hashes of every block this tool has ever shipped (cli/lib/known-blocks.json). */
+export function knownHashes() {
+  const data = JSON.parse(readFileSync(KNOWN_PATH, 'utf8'));
+  return new Set(data.blocks.map((b) => b.sha256));
+}
+
+/**
+ * Locate the first PROMA block (v1 `<!-- PROMA:START -->` or `v2`) in LF text.
+ * Returns null, or { start, end, version, unterminated }: offsets into `text`
+ * (`end` is exclusive, after the END sentinel, or -1 when unterminated);
+ * `version` is the digits after `v`, or null for the v1 sentinel.
+ */
+export function findBlock(text) {
+  const m = START_RE.exec(text);
+  if (!m) return null;
+  const version = m[1] ?? null;
+  const tail = END_RE.exec(text.slice(m.index));
+  if (!tail) return { start: m.index, end: -1, version, unterminated: true };
+  return { start: m.index, end: m.index + tail.index + BLOCK.end.length, version, unterminated: false };
+}
+
+const splice = (text, found, replacement) => text.slice(0, found.start) + replacement + text.slice(found.end);
+const serialize = (file, text) => serializeText({ text, eol: file.eol, bom: file.bom });
+
+function insertBlock(text, block) {
+  const lines = text.split('\n');
+  const afterH1 = H1_RE.test(lines[0]) ? (lines[1] === '' && lines.length > 2 ? 2 : 1) : 0;
+  const head = afterH1 === 0 ? '' : `${lines.slice(0, afterH1).join('\n')}\n`;
+  const rest = lines.slice(afterH1).join('\n');
+  return `${head}${block}\n${rest === '' ? '' : `\n${rest}`}`;
+}
+
+function budgetWarnings(file, text) {
+  const found = findBlock(text);
+  if (!found) return [];
+  const bytes = Buffer.byteLength(serialize(file, text.slice(0, found.start)), 'utf8');
+  if (bytes <= BUDGETS.agentsBlockStartBytes) return [];
+  return [`AGENTS.md: the ProMa block starts at byte ${bytes}, after the first 20 KiB. Codex reads only the first 32 KiB of project docs; move the block nearer the top.`];
+}
+
+const outcome = (action, file, text, warnings = []) => ({
+  action,
+  content: serialize(file, text),
+  warnings: [...budgetWarnings(file, text), ...warnings],
+});
+const untouched = (action, warnings = [], extra = {}) => ({ action, content: null, warnings, ...extra });
+
+/**
+ * Plan the AGENTS.md change. `file` is a readText() result or null.
+ * Returns { action, content, warnings, proposed? }:
+ *  - 'create' | 'insert' | 'replace': `content` is the full new file
+ *  - 'noop': the block already equals the shipped one
+ *  - 'conflict': a hand-edited v2 block; `proposed` is the file with the shipped block swapped in
+ *  - 'skip': an unterminated or newer-version block, left alone
+ */
+export function planAgents(file, { block = shippedBlock(), known = knownHashes() } = {}) {
+  if (!file) return { action: 'create', content: `${block}\n`, warnings: [] };
+  const found = findBlock(file.text);
+  if (!found) return outcome('insert', file, insertBlock(file.text, block));
+  if (found.unterminated) return untouched('skip', [`AGENTS.md: unterminated PROMA block (no ${BLOCK.end}); left untouched, fix it by hand.`]);
+  if (found.version !== null && found.version !== '2') {
+    return untouched('skip', [`AGENTS.md: PROMA block v${found.version} is newer than this tool understands; left untouched.`]);
+  }
+  const current = file.text.slice(found.start, found.end);
+  if (found.version === null || (known.has(blockHash(current)) && current !== block)) {
+    return outcome('replace', file, splice(file.text, found, block));
+  }
+  if (current === block) return { ...untouched('noop'), warnings: budgetWarnings(file, file.text) };
+  return untouched('conflict', budgetWarnings(file, file.text), { proposed: serialize(file, splice(file.text, found, block)) });
+}
+
+// A block at the end of the file, set off from user prose by one blank line
+// (but not the "# H1 + blank" head that insertBlock itself produces).
+const isLoneBlankBefore = (head) => /[^\n]\n\n$/.test(head) && !/^# [^\n]*\n\n$/.test(head);
+
+/**
+ * Remove the PROMA block from LF text together with the one blank line that
+ * separated it from the next paragraph (the inverse of the insert). Returns
+ * the new text, or null when there is no complete block.
+ */
+export function removeBlock(text) {
+  const found = findBlock(text);
+  if (!found || found.unterminated) return null;
+  let { start, end } = found;
+  if (text[end] === '\n') end += 1;
+  if (text[end] === '\n') end += 1;
+  else if (end >= text.length && isLoneBlankBefore(text.slice(0, start))) start -= 1;
+  return text.slice(0, start) + text.slice(end);
+}
+
+// --- single-line helpers (CLAUDE.md, GEMINI.md, .gitattributes) --------------
+
+/** True when a line of `text` is exactly `@AGENTS.md`. */
+export const hasImportLine = (text) => IMPORT_RE.test(text);
+
+/** Append `line`, matching the file's final-newline style so removeLine is its exact inverse. */
+export function appendLine(text, line) {
+  if (text === '' || text.endsWith('\n')) return `${text}${line}\n`;
+  return `${text}\n${line}`;
+}
+
+/** Drop every line equal (after trim) to `line`. */
+export function removeLine(text, line) {
+  return text.split('\n').filter((l) => l.trim() !== line).join('\n');
+}
+
+/**
+ * Plan the `@AGENTS.md` import for CLAUDE.md or GEMINI.md.
+ * Actions: 'create' (only when `create`), 'append', 'replace' (a PROMA block
+ * becomes the single line), 'noop', 'skip' (absent file, `create` false).
+ */
+export function planImport(file, { create }) {
+  if (!file) return create ? { action: 'create', content: `${IMPORT_LINE}\n`, warnings: [] } : untouched('skip');
+  const found = findBlock(file.text);
+  if (found && !found.unterminated) {
+    const text = hasImportLine(file.text) ? removeBlock(file.text) : splice(file.text, found, IMPORT_LINE);
+    return { action: 'replace', content: serialize(file, text), warnings: [] };
+  }
+  const warnings = found ? ['an unterminated PROMA block was left in place; remove it by hand.'] : [];
+  if (hasImportLine(file.text)) return untouched('noop', warnings);
+  return { action: 'append', content: serialize(file, appendLine(file.text, IMPORT_LINE)), warnings };
+}
+
+// --- change sets ---------------------------------------------------------------
+
+/** A change set is { files: [{ path, content }], warnings: string[], notes: string[] }. */
+export const NO_CHANGES = Object.freeze({ files: [], warnings: [], notes: [] });
+
+/** Concatenate change sets. */
+export function mergeChanges(...sets) {
+  return {
+    files: sets.flatMap((s) => s.files),
+    warnings: sets.flatMap((s) => s.warnings),
+    notes: sets.flatMap((s) => s.notes),
+  };
+}
+
+/** The `.bak` entry that preserves an existing file before it is modified. */
+export const backupEntry = (path, file) => ({ path: `${path}.bak`, content: serializeText(file) });
+
+const written = (path, file, plan) => ({
+  files: [{ path, content: plan.content }, ...(file ? [backupEntry(path, file)] : [])],
+  warnings: plan.warnings,
+  notes: [],
+});
+
+/** Change set for AGENTS.md (see planAgents). */
+export function agentsChanges(file, options) {
+  const plan = planAgents(file, options);
+  if (plan.action === 'conflict') {
+    return {
+      files: [{ path: `${PATHS.agents}.proma-new`, content: plan.proposed }],
+      warnings: plan.warnings,
+      notes: [`${PATHS.agents} has a hand-edited ProMa block, so it was not overwritten. Review ${PATHS.agents}.proma-new and replace the block by hand (diff ${PATHS.agents} ${PATHS.agents}.proma-new).`],
+    };
+  }
+  if (plan.content === null) return { files: [], warnings: plan.warnings, notes: [] };
+  return written(PATHS.agents, file, plan);
+}
+
+/** Change set for an `@AGENTS.md` import file (CLAUDE.md or GEMINI.md). */
+export function importChanges(path, file, create) {
+  const plan = planImport(file, { create });
+  if (plan.content === null) return { files: [], warnings: plan.warnings.map((w) => `${path}: ${w}`), notes: [] };
+  return { ...written(path, file, plan), warnings: plan.warnings.map((w) => `${path}: ${w}`) };
+}

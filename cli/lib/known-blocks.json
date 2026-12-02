@@ -1,0 +1,9 @@
+{
+  "blocks": [
+    {
+      "sha256": "a539c82b42065a797b9eda8420053d70430a1fe0353589bb7508a860911ba02d",
+      "protocol": "2.0",
+      "note": "initial protocol 2.0 block (spec/agents-block.md)"
+    }
+  ]
+}
