@@ -375,9 +375,9 @@ Branch `spike/packaging`: all the manifests, one `proma-hello` skill, and a Sess
 - **Exit:** a grep for `$ARGUMENTS`, `CLAUDE_PLUGIN_ROOT` and `CLAUDE.md` in `skills/` returns nothing, except the deliberate mentions of the CLAUDE.md stub in `proma-init`.
 
 #### Phase 6 — Packaging
-- [ ] Write the final manifests per the spike results, plus `package.json` (`files`, `bin`, `pi`), both hook files and `.claude-plugin/marketplace.json`.
-- [ ] A CI job lints the manifests: JSON parses, versions are in sync across all 5 manifests, and a script asserts the versions match.
-- [ ] A local script, `scripts/validate-agy.mjs`, runs `agy plugin validate`, non-strict (agy is not on CI runners).
+- [x] Write the final manifests per the spike results, plus `package.json` (`files`, `bin`, `pi`), both hook files and `.claude-plugin/marketplace.json`.
+- [x] A CI job lints the manifests: JSON parses, versions are in sync across all 5 manifests, and a script asserts the versions match.
+- [x] A local script, `scripts/validate-agy.mjs`, runs `agy plugin validate`, non-strict (agy is not on CI runners).
 - **Exit:** a clean install in all six Tier 1/2 harnesses from a local path, and `/proma-init` (or its namespaced form) runs in each.
 
 #### Phase 7 — Conformance, relay and async tests

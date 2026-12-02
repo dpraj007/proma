@@ -1,0 +1,8 @@
+{
+  "proma": {
+    "enabled": true,
+    "SessionStart": [
+      { "type": "command", "command": "node ./cli/proma.mjs hook session-start --format agy", "timeout": 10 }
+    ]
+  }
+}
