@@ -7,6 +7,7 @@ import { parseRecords } from '../records.mjs';
 import { readText } from '../text.mjs';
 import { finding } from './finding.mjs';
 import { baseName } from './context.mjs';
+import { MAX_DIR_FILES, refusalFor } from '../project.mjs';
 
 const CORE_DOCS = [['roadmap', PATHS.roadmap], ['backlog', PATHS.backlog], ['inbox', PATHS.inbox]];
 
@@ -40,9 +41,23 @@ export function sectionHeadings({ model }) {
   return [...core, ...state];
 }
 
-function extPrefixOf(model, file) {
-  return model.extensions.files.find((e) => e.file === file)?.prefix;
+/** Lookup tables over the EXTENSIONS registry, built once per model (the first match wins, as `find` did). */
+const extTables = new WeakMap();
+function extIndex(model) {
+  const cached = extTables.get(model);
+  if (cached) return cached;
+  const firstBy = (items, key) => items.reduceRight((map, item) => map.set(key(item), item), new Map());
+  const tables = {
+    prefixByFile: new Map([...firstBy(model.extensions.files, (e) => e.file)].map(([file, e]) => [file, e.prefix])),
+    entryByPrefix: firstBy(model.extensions.entries, (e) => e.prefix),
+    entryByLine: firstBy(model.extensions.entries, (e) => e.line),
+    skippedWithFile: new Set(model.extensions.skipped.filter((s) => s.file).map((s) => s.prefix)),
+  };
+  extTables.set(model, tables);
+  return tables;
 }
+
+const extPrefixOf = (model, file) => extIndex(model).prefixByFile.get(file);
 
 function misplaced(model, e) {
   if (e.prefix === null) return null;
@@ -63,7 +78,7 @@ export function placement({ model, entries }) {
 /** bad-id for extension records that do not follow their registered pattern (§7, §18). */
 export function extensionIds({ model, entries }) {
   return entries.filter((e) => e.type === 'ext').flatMap((e) => {
-    const entry = model.extensions.entries.find((x) => x.prefix === extPrefixOf(model, e.file));
+    const entry = extIndex(model).entryByPrefix.get(extPrefixOf(model, e.file));
     const ok = e.prefix !== null && (!entry?.regex || entry.regex.test(e.id));
     return ok ? [] : [finding('bad-id', e.file, e.record.line, `${e.id} does not match ${entry?.pattern ?? 'an ID pattern'}`)];
   });
@@ -74,24 +89,32 @@ const unregistered = (registered, id) => {
   return p.kind === 'custom' && !registered.has(p.prefix);
 };
 
-function scanUnlisted(model, dir, depth) {
+/** Unloaded `*.md` files under `dir`, depth-limited and capped at MAX_DIR_FILES (`found` is the shared, growing result). */
+function scanUnlisted(model, dir, depth, found) {
   let names = [];
   try {
     names = readdirSync(join(model.root, ...dir.split('/')), { withFileTypes: true });
   } catch {
-    return [];
+    return found;
   }
-  return names.flatMap((n) => {
+  for (const n of names) {
+    if (found.length >= MAX_DIR_FILES) break;
     const rel = `${dir}/${n.name}`;
-    if (n.isDirectory()) return depth > 0 ? scanUnlisted(model, rel, depth - 1) : [];
-    return n.name.endsWith('.md') && !model.files.has(rel) ? [rel] : [];
-  });
+    if (n.isDirectory()) {
+      if (depth > 0) scanUnlisted(model, rel, depth - 1, found);
+    } else if (n.name.endsWith('.md') && !model.files.has(rel)) {
+      found.push(rel);
+    }
+  }
+  return found;
 }
 
 function unlistedRecords(model) {
-  return scanUnlisted(model, PATHS.dir, 3).flatMap((file) => {
+  return scanUnlisted(model, PATHS.dir, 3, []).flatMap((file) => {
+    const full = join(model.root, ...file.split('/'));
+    if (refusalFor(full)) return [];
     try {
-      return parseRecords(readText(join(model.root, ...file.split('/'))).text).records.map((record) => ({ file, record }));
+      return parseRecords(readText(full).text).records.map((record) => ({ file, record }));
     } catch {
       return [];
     }
@@ -107,7 +130,7 @@ export function unregisteredPrefixes({ model, entries, registered }) {
 }
 
 function registryRecord(model, rec) {
-  const entry = model.extensions.entries.find((e) => e.line === rec.line);
+  const entry = extIndex(model).entryByLine.get(rec.line);
   const known = Object.keys(FIELDS.extension);
   const prefixOk = CUSTOM_PREFIX_RE.test(rec.id) && !CORE_PREFIXES.includes(rec.id);
   return [
@@ -116,7 +139,7 @@ function registryRecord(model, rec) {
     ...rec.fields.filter((f) => !known.includes(f.key))
       .map((f) => finding('unknown-field', PATHS.extensions, f.line, f.key)),
     ...(entry?.patternError ? [finding('malformed-record', PATHS.extensions, rec.line, `invalid pattern: ${entry.patternError}`)] : []),
-    ...(model.extensions.skipped.some((s) => s.prefix === rec.id && s.file)
+    ...(extIndex(model).skippedWithFile.has(rec.id)
       ? [finding('malformed-record', PATHS.extensions, rec.line, `${rec.id} file is outside proma/`)] : []),
   ];
 }

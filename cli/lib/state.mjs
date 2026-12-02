@@ -2,8 +2,10 @@
 import { FLAG_LINE_RE, FLAGS_NONE_LINE, FIELD_LINE_RE, HANDOFF_FIELD_NAMES, compareIds } from './spec.mjs';
 import { parseFrontmatter } from './frontmatter.mjs';
 import { liveMask } from './records-parse.mjs';
+import { redactedSnippet } from './redact.mjs';
 
-const SECTION_RE = /^## (\S.*?)\s*$/;
+// Linear: capture the rest of the line and trim it (a lazy group before `\s*$` is quadratic).
+const SECTION_RE = /^## (\S[^\n]*)$/;
 
 /** Live `## ` headings of `lines`: [{ title, index }] (index is 0-based). */
 function findSections(lines) {
@@ -11,7 +13,7 @@ function findSections(lines) {
   const out = [];
   lines.forEach((l, i) => {
     const m = mask[i] ? SECTION_RE.exec(l) : null;
-    if (m) out.push({ title: m[1], index: i });
+    if (m) out.push({ title: m[1].trim(), index: i });
   });
   return out;
 }
@@ -34,7 +36,7 @@ function parseFlags(lines, range, offset) {
     const m = FLAG_LINE_RE.exec(raw);
     if (m) entries.push({ color: m[1], id: m[2], reason: m[3], line: offset + i });
     else if (raw.trimEnd() === FLAGS_NONE_LINE) none = true;
-    else errors.push({ line: offset + i, message: `bad flag line: ${raw}` });
+    else errors.push({ line: offset + i, message: `bad flag line: ${redactedSnippet(raw)}` });
   }
   return { present: true, line: offset + range.heading, entries, none, errors };
 }
@@ -48,7 +50,7 @@ function parseHandoff(lines, range, offset) {
     if (raw.trim() === '') continue;
     const m = FIELD_LINE_RE.exec(raw);
     if (!m) {
-      errors.push({ rule: 'bad-handoff', line: offset + i, message: `bad handoff line: ${raw}` });
+      errors.push({ rule: 'bad-handoff', line: offset + i, message: `bad handoff line: ${redactedSnippet(raw)}` });
       continue;
     }
     fields.push({ key: m[1], value: m[2], line: offset + i });

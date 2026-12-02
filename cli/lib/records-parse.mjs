@@ -1,5 +1,6 @@
 // Internal: markdown record parser (PROTOCOL §2, §3). Use `records.mjs`.
 import { HEADING_RE, FIELD_LINE_RE, PART_HEADING_RE } from './spec.mjs';
+import { redactedSnippet } from './redact.mjs';
 
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -9,6 +10,15 @@ function deepFreeze(value) {
     for (const child of Object.values(value)) deepFreeze(child);
   }
   return value;
+}
+
+/** True if `line` closes `fence`: 0-3 spaces, at least `len` fence characters, then only blanks. */
+function closesFence(line, fence) {
+  let at = 0;
+  while (at < 3 && line[at] === ' ') at += 1;
+  let run = 0;
+  while (line[at + run] === fence.ch) run += 1;
+  return run >= fence.len && /^[ \t]*$/.test(line.slice(at + run));
 }
 
 /**
@@ -28,8 +38,7 @@ export function liveMask(lines) {
       return;
     }
     if (fence) {
-      const close = new RegExp(`^ {0,3}${fence.ch}{${fence.len},}[ \\t]*$`);
-      if (close.test(line)) fence = null;
+      if (closesFence(line, fence)) fence = null;
       return;
     }
     const open = FENCE_OPEN_RE.exec(line);
@@ -69,7 +78,7 @@ function parseFieldBlock(lines, mask, from, to, errors) {
     end = j;
     const m = FIELD_LINE_RE.exec(raw);
     if (!m) {
-      errors.push({ rule: 'malformed-record', line: j + 1, message: `bad field line: ${raw}` });
+      errors.push({ rule: 'malformed-record', line: j + 1, message: `bad field line: ${redactedSnippet(raw)}` });
       continue;
     }
     fields.push({ key: m[1], value: m[2], line: j + 1 });
@@ -86,7 +95,7 @@ function parseParts(lines, mask, from, to) {
   }
   const parts = {};
   heads.forEach((h, k) => {
-    const name = PART_HEADING_RE.exec(lines[h])[1];
+    const name = PART_HEADING_RE.exec(lines[h])[1].trim();
     if (Object.hasOwn(parts, name)) return;
     const stop = k + 1 < heads.length ? heads[k + 1] - 1 : to;
     const text = trimBlankEdges(lines.slice(h + 1, stop + 1)).join('\n');
@@ -120,6 +129,20 @@ function buildRecord(lines, mask, start, blockEnd, heading, errors) {
 }
 
 /**
+ * For each boundary, the line index where the `## ` section starting there ends:
+ * the next `## ` boundary (a `### ` record does not end a section), else EOF. One reverse pass.
+ */
+function nextSectionStarts(lines, boundaries) {
+  const ends = new Array(boundaries.length);
+  let next = lines.length;
+  for (let k = boundaries.length - 1; k >= 0; k -= 1) {
+    ends[k] = next;
+    if (!lines[boundaries[k]].startsWith('###')) next = boundaries[k];
+  }
+  return ends;
+}
+
+/**
  * Parse LF-normalized text into a record document (see README, records.mjs).
  * Never throws; grammar violations are collected in `errors`.
  */
@@ -133,17 +156,17 @@ export function parseRecords(text) {
   const records = [];
   const sections = [];
   const errors = [];
+  const sectionEnds = nextSectionStarts(lines, boundaries);
   boundaries.forEach((b, k) => {
     const next = k + 1 < boundaries.length ? boundaries[k + 1] : lines.length;
     const line = lines[b];
     if (line.startsWith('###')) {
       const m = HEADING_RE.exec(line);
-      if (!m) errors.push({ rule: 'malformed-record', line: b + 1, message: `bad heading: ${line}` });
+      if (!m) errors.push({ rule: 'malformed-record', line: b + 1, message: `bad heading: ${redactedSnippet(line)}` });
       else records.push(buildRecord(lines, mask, b, next - 1, m, errors));
       return;
     }
-    const nextSection = boundaries.slice(k + 1).find((x) => /^## \S/.test(lines[x])) ?? lines.length;
-    let end = nextSection - 1;
+    let end = sectionEnds[k] - 1;
     while (end > b && lines[end].trim() === '') end -= 1;
     sections.push({ title: line.slice(3).trim(), line: b + 1, endLine: end + 1 });
   });

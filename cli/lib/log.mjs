@@ -16,12 +16,37 @@ export function appendLogLines(text, entries) {
   return `${base}${lines.join('\n')}\n`;
 }
 
-/**
- * Newest date among the parsed LOG lines of `log` (the model's `log` object)
- * whose text names `id` as a whole token; null if none.
- */
-export function newestMentionDate(log, id) {
+const TOKEN_CHARS = /[A-Za-z0-9-]+/g;
+const PLAIN_ID_RE = /^[A-Za-z0-9-]+$/;
+const indexCache = new WeakMap();
+
+/** Newest date per whole token, for the parsed LOG lines of `log` (built once per log object). */
+function mentionIndex(log) {
+  const cached = indexCache.get(log);
+  if (cached) return cached;
+  const newest = new Map();
+  for (const l of log.lines) {
+    if (!l.parsed) continue;
+    for (const token of new Set(l.text.match(TOKEN_CHARS) ?? [])) {
+      if ((newest.get(token) ?? '') < l.parsed.date) newest.set(token, l.parsed.date);
+    }
+  }
+  indexCache.set(log, newest);
+  return newest;
+}
+
+/** Slow path for ids that contain characters outside [A-Za-z0-9-]. */
+function scanMentions(log, id) {
   const token = new RegExp(`(^|[^A-Za-z0-9-])${escapeRegex(id)}($|[^A-Za-z0-9-])`);
   const dates = log.lines.filter((l) => l.parsed && token.test(l.text)).map((l) => l.parsed.date);
   return dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : null;
+}
+
+/**
+ * Newest date among the parsed LOG lines of `log` (the model's `log` object)
+ * whose text names `id` as a whole token; null if none. Ordinary IDs use a
+ * per-log token index (linear for any number of lookups).
+ */
+export function newestMentionDate(log, id) {
+  return PLAIN_ID_RE.test(id) ? (mentionIndex(log).get(id) ?? null) : scanMentions(log, id);
 }

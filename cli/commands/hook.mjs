@@ -6,8 +6,21 @@ import { FORMATS, buildContext, formatOutput, readStdin, workspaceFrom } from '.
 import { findRoot } from '../lib/tick.mjs';
 
 const USAGE = 'proma hook session-start [--format claude|agy|text]';
-const STDIN_TIMEOUT_MS = 100;
+export const STDIN_TIMEOUT_MS = 1000;
+export const DEADLINE_MS = 2000;
 const ALIASES = { gemini: 'claude', codex: 'claude' };
+
+/**
+ * Hard deadline: after `ms` the process exits 0, so a hook can never block a session
+ * (the harness treats a non-zero exit or a hang as a failure). The timer is unref'd, so it
+ * never keeps a finished process alive. Returns a function that cancels it.
+ * A timer cannot interrupt synchronous work: parsing is linear and size-capped instead.
+ */
+export function armDeadline(ms = DEADLINE_MS, exit = (code) => process.exit(code)) {
+  const timer = setTimeout(() => exit(0), ms);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+}
 
 /** Requested format: `--format x` or `--format=x`; unknown values fall back to claude. */
 function parseFormat(args, io) {
@@ -33,10 +46,14 @@ async function run(args, io) {
     io.stderr(`usage: ${USAGE}\n`);
     return 2;
   }
+  // A real process (stdin not injected) gets the hard deadline; in-process callers do not.
+  const disarm = typeof io.stdin === 'string' ? () => {} : armDeadline();
   try {
     await sessionStart(args.slice(1), io);
   } catch (err) {
     io.stderr(`proma hook: ${err?.message ?? err}\n`);
+  } finally {
+    disarm();
   }
   return 0;
 }
