@@ -1,0 +1,17 @@
+{
+  "name": "proma-cli",
+  "version": "2.0.0-alpha.0",
+  "description": "ProMa 2.0 command line: check, render, tick and scaffold a proma/ project directory",
+  "type": "module",
+  "bin": {
+    "proma": "cli/proma.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node scripts/run-tests.mjs",
+    "test:coverage": "node scripts/run-tests.mjs --coverage"
+  },
+  "license": "MIT"
+}
