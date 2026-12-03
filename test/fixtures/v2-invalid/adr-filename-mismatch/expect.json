@@ -1,0 +1,7 @@
+{
+  "rule": "adr-filename-mismatch",
+  "severity": "error",
+  "file": "proma/decisions/ADR-002-use-stock-map-component.md",
+  "line": 1,
+  "message": "ADR-002-use-stock-map-component.md"
+}

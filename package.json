@@ -1,0 +1,42 @@
+{
+  "name": "proma-cli",
+  "version": "2.0.0-alpha.0",
+  "description": "ProMa 2.0 command line: check, render, tick and scaffold a proma/ project directory",
+  "type": "module",
+  "bin": {
+    "proma": "cli/proma.mjs"
+  },
+  "files": [
+    "cli/",
+    "spec/",
+    "skills/",
+    "context/",
+    "rules/",
+    "hooks/",
+    "hooks.json",
+    ".claude-plugin/",
+    ".codex-plugin/",
+    ".antigravity-plugin/",
+    "gemini-extension.json"
+  ],
+  "pi": {
+    "skills": ["./skills"]
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node scripts/run-tests.mjs",
+    "test:coverage": "node scripts/run-tests.mjs --coverage"
+  },
+  "keywords": ["pi-package", "project-management", "agents", "markdown", "claude-code", "codex", "gemini-cli", "antigravity"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dpraj007/proma.git"
+  },
+  "homepage": "https://github.com/dpraj007/proma#readme",
+  "bugs": {
+    "url": "https://github.com/dpraj007/proma/issues"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,8 @@
+{
+  "rule": "illegal-transition",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 5,
+  "message": "TASK-003 done -> open",
+  "prev": "prev"
+}

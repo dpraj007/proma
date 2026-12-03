@@ -1,0 +1,7 @@
+{
+  "rule": "blocked-mismatch",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 23,
+  "message": "TASK-005"
+}

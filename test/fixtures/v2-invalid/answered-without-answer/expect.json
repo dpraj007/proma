@@ -1,0 +1,7 @@
+{
+  "rule": "answered-without-answer",
+  "severity": "error",
+  "file": "proma/INBOX.md",
+  "line": 5,
+  "message": "IN-003"
+}

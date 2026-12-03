@@ -1,0 +1,7 @@
+{
+  "rule": "epic-signoff-missing",
+  "severity": "error",
+  "file": "proma/ROADMAP.md",
+  "line": 14,
+  "message": "EPIC-03"
+}

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tick-check.js\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}${extensionPath}/cli/proma.mjs\" hook session-start",
             "timeout": 10
           }
         ]

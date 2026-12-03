@@ -1,0 +1,7 @@
+{
+  "rule": "budget-state",
+  "severity": "warning",
+  "file": "proma/STATE.md",
+  "line": 0,
+  "message": "12211"
+}

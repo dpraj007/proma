@@ -1,0 +1,7 @@
+{
+  "rule": "duplicate-id",
+  "severity": "error",
+  "file": "proma/BACKLOG.md",
+  "line": 57,
+  "message": "TASK-008"
+}

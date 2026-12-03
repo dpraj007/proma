@@ -1,0 +1,7 @@
+{
+  "rule": "epic-open-tasks",
+  "severity": "error",
+  "file": "proma/ROADMAP.md",
+  "line": 14,
+  "message": "EPIC-03 / TASK-007"
+}

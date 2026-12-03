@@ -1,0 +1,8 @@
+{
+  "name": "proma",
+  "version": "2.0.0-alpha.0",
+  "description": "ProMa 2.0: a harness-agnostic project-management protocol in plain markdown. Tracks epics, tasks, a human inbox and decisions in a proma/ directory that any coding agent can read and write.",
+  "author": { "name": "Dhairyasheel Patil" },
+  "license": "MIT",
+  "skills": "./skills/"
+}

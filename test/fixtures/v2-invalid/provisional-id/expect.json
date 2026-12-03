@@ -1,0 +1,9 @@
+{
+  "rule": "provisional-id",
+  "severity": "warning",
+  "file": "proma/BACKLOG.md",
+  "line": 57,
+  "message": "TASK-lhnorth-1",
+  "strict_severity": "error",
+  "note": "severity applies when the checker believes it is on the default branch"
+}
